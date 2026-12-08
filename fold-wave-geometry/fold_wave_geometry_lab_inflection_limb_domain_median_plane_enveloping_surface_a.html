@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fold Wave Geometry Lab — Inflection, Limb, Domain, Median Plane, Enveloping Surface, λ &amp; A</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    overflow: hidden; overscroll-behavior: none;
+    background: var(--bg-deep); color: var(--text);
+    font-family: var(--font-ui); user-select: none;
+  }
+
+  #app-root {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #gl-canvas:active { cursor: grabbing; }
+
+  #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+
+  .geo-label {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: var(--text); font-size: 11px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  }
+  .geo-label .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0; }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  #orbit-hint {
+    position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%);
+    z-index: 8; pointer-events: none; padding: 5px 12px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 11px; backdrop-filter: blur(8px); transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  #restore-ui-btn {
+    position: absolute; top: 12px; right: 12px; z-index: 30; display: none;
+    align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    background: var(--glass-strong); border: 1px solid var(--border-bright);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  .hud-panel {
+    position: absolute; top: 14px; z-index: 15; width: 322px; max-height: calc(100% - 86px);
+    display: flex; flex-direction: column; background: var(--glass);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48); overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move; background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0; }
+  .panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-subtitle { display: block; font-size: 10.5px; font-weight: 600; color: var(--cyan); margin-top: 1px; }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim); border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body { padding: 11px 12px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.3) transparent; }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text { margin: 0 0 10px; font-size: 11.5px; line-height: 1.44; color: var(--text-dim); }
+
+  .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .metric-card {
+    background: linear-gradient(160deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.84));
+    border: 1px solid rgba(148, 163, 184, 0.20); border-top: 2px solid rgba(56, 189, 248, 0.45);
+    border-radius: 10px; padding: 8px 7px; display: flex; flex-direction: column; gap: 2px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+  .metric-card.amber { border-top-color: rgba(245, 158, 11, 0.65); }
+  .metric-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .metric-value { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub { font-size: 9px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .study-card {
+    background: linear-gradient(150deg, rgba(30, 41, 59, 0.68), rgba(15, 23, 42, 0.82));
+    border: 1px solid rgba(56, 189, 248, 0.26); border-radius: 11px;
+    padding: 10px 11px; margin-bottom: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .study-name { font-size: 13px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap;
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 10.5px; color: var(--text-muted); padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+
+  .profile-wrap {
+    background: rgba(15, 23, 42, 0.68); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px; padding: 8px; margin-bottom: 10px;
+  }
+  .profile-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+  .profile-title { font-size: 9.8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .profile-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #wave-canvas { display: block; width: 100%; height: 102px; border-radius: 7px; }
+
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px; }
+
+  /* Clean single-line element pill buttons (no cluttered subtext) */
+  .elem-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .elem-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim); border-radius: 8px; padding: 7px 6px;
+    font-size: 10.6px; font-weight: 700; cursor: pointer; text-align: center;
+    transition: all 0.16s ease; display: flex; align-items: center; justify-content: center;
+  }
+  .elem-btn.wide { grid-column: span 2; }
+  .elem-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .elem-btn.active { background: rgba(56, 189, 248, 0.20); border-color: rgba(56, 189, 248, 0.62); color: #e0f2fe; }
+  .elem-btn.amber.active { background: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.65); color: #fef3c7; }
+
+  .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(15, 23, 42, 0.65); padding: 3px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.18); }
+  .seg-btn { border: none; background: transparent; color: var(--text-dim); font-size: 10.5px; font-weight: 600; padding: 5px 4px; border-radius: 6px; cursor: pointer; transition: all 0.16s ease; }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120; box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer; }
+  input[type="range"].amber-sl::-webkit-slider-thumb { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7); }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 9.8px; color: var(--text-dim); background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 6px; padding: 2px 6px; }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #mobile-topbar { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--glass-strong); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .mobile-title { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn { border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78); color: var(--text-dim); border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+
+  #mobile-drawer { position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%; z-index: 22; display: none; flex-direction: column; background: var(--glass-strong); backdrop-filter: blur(14px); border: 1px solid var(--border-bright); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden; }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  #guide-modal { position: absolute; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); }
+  #guide-modal.open { display: flex; }
+  .modal-card { width: min(760px, 100%); max-height: 88%; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright); border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt { text-align: left; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(15, 23, 42, 0.65); color: var(--text-dim); border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer; }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: WAVE GEOMETRY INFO, TELEMETRY & 2D DIAGRAM -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">FOLD WAVE ELEMENTS</div>
+          <span class="panel-subtitle">Inflection, Median, Enveloping, λ &amp; A</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="All 8 Wave Terms &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">A continuous fold train behaves like a geological wave—defined by its <strong>Inflection Points</strong> (zero curvature), <strong>Median Plane</strong>, tangent <strong>Enveloping Surfaces</strong>, <strong>Wavelength (λ)</strong>, and <strong>Amplitude (A)</strong>.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <span class="metric-label">Wavelength (λ)</span>
+          <span id="val-lam" class="metric-value">6.80 km</span>
+          <span class="metric-sub">Crest → Crest</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label">Amplitude (A)</span>
+          <span id="val-amp" class="metric-value">1.35 km</span>
+          <span class="metric-sub">Median → Env.</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Max Limb Dip</span>
+          <span id="val-dip" class="metric-value">51.3°</span>
+          <span id="sub-dip" class="metric-sub">At Inflection</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">All 8 Wave Elements</span>
+          <span id="study-badge" class="badge-pill">Fold Train</span>
+        </div>
+        <p id="study-desc" class="study-desc">Select any element on the right panel to spotlight it in 3D—from Inflection Points &amp; Lines to the Median Plane, Enveloping Surfaces, Fold Domain, Wavelength (λ), and Amplitude (A).</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Key Relation:</strong> Median Plane bisects the two parallel Enveloping Surfaces</span>
+          <span><span class="amber-k">Amplitude Rule:</span> Total crest-to-trough height = 2A</span>
+        </div>
+      </div>
+
+      <div class="profile-wrap">
+        <div class="profile-head">
+          <span class="profile-title">2D Wave &nbsp;<span style="color:var(--amber);">●</span> Inflection &nbsp;<span style="color:var(--cyan);">—</span> Median</span>
+          <span id="wave-tag" class="profile-hint">A/λ = 0.20</span>
+        </div>
+        <canvas id="wave-canvas" width="280" height="102"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: 8-ELEMENT SPOTLIGHT & WAVE CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">ELEMENTS &amp; WAVE PHYSICS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Spotlight Wave Element</span></div>
+        <div class="elem-grid">
+          <button class="elem-btn wide active" type="button" data-elem="all">All 8 Wave Elements</button>
+          <button class="elem-btn amber" type="button" data-elem="infpoint">Inflection Point</button>
+          <button class="elem-btn amber" type="button" data-elem="infline">Inflection Line</button>
+          <button class="elem-btn" type="button" data-elem="limb">Limb</button>
+          <button class="elem-btn" type="button" data-elem="domain">Fold Domain</button>
+          <button class="elem-btn" type="button" data-elem="median">Median Plane</button>
+          <button class="elem-btn amber" type="button" data-elem="envelope">Enveloping Surface</button>
+          <button class="elem-btn" type="button" data-elem="wavelength">Wavelength (λ)</button>
+          <button class="elem-btn amber" type="button" data-elem="amplitude">Amplitude (A)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Wave Geometry Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Amplitude (A)</span>
+            <span id="lbl-amp" class="slider-val amber">1.35 km</span>
+          </div>
+          <input id="sl-amp" class="amber-sl" type="range" min="0.55" max="1.85" step="0.05" value="1.35">
+          <span class="slider-help">Perpendicular half-height from Median Plane to Enveloping Surface</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Wavelength (λ)</span>
+            <span id="lbl-lam" class="slider-val">6.80 km</span>
+          </div>
+          <input id="sl-lam" type="range" min="4.80" max="9.20" step="0.20" value="6.80">
+          <span class="slider-help">Distance parallel to Median Plane between two consecutive crests</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Regional Fold-Train Tilt</span>
+            <span id="lbl-tilt" class="slider-val">0°</span>
+          </div>
+          <input id="sl-tilt" type="range" min="-18" max="18" step="1" value="0">
+          <span class="slider-help">Tilts the Median Plane &amp; Enveloping Surfaces together as parallel planes</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Controls">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.90" aria-label="Folding Progress Timeline">
+      <span id="lbl-time" class="time-readout">9.0 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title"><span class="lab-badge"></span><span>Fold Wave Elements</span></div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">9.0 Myr</span>
+  </div>
+
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Wave Elements</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap"><span class="lab-badge"></span><span id="guide-modal-title" class="panel-title">Student Guide — Fold Wave Geometry (All 8 Elements)</span></div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">All 8 Wave Definitions</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const ELEMS = {
+    all:        { name: 'All 8 Wave Elements', badge: 'Fold Train', amber: false, desc: 'A periodic fold train showing Inflection Points & Lines, Limbs, a Fold Domain, the central Median Plane, tangent Enveloping Surfaces, Wavelength (λ), and Amplitude (A).', f1: 'Median Plane connects all Inflection Lines', f2: 'Upper & Lower Enveloping Surfaces sit at ±A from Median Plane' },
+    infpoint:   { name: 'Inflection Point', badge: 'Zero Curvature', amber: true, desc: 'The exact point on a folded bed profile where curvature drops to ZERO (d²y/dx² = 0) and switches from concave-downward (antiform) to concave-upward (synform).', f1: 'Dip angle is steepest right at the Inflection Point', f2: 'Lies directly on the Median Plane' },
+    infline:    { name: 'Inflection Line', badge: '3D Line of Inflections', amber: true, desc: 'The continuous 3D line connecting all Inflection Points longitudinally along a single folded rock layer from front to back.', f1: 'Runs parallel to the fold hinge line on cylindrical folds', f2: 'All Inflection Lines on one bed define the Median Plane' },
+    limb:       { name: 'Fold Limb', badge: 'Hinge → Hinge Flank', amber: false, desc: 'The sloping flank of a fold extending from an antiform hinge down to the adjacent synform hinge, with the Inflection Point right at its midpoint.', f1: 'Shared between an adjacent antiform and synform', f2: 'Steepest slope occurs at the Inflection Point' },
+    domain:     { name: 'Fold Domain', badge: 'Between Inflections', amber: false, desc: 'A distinct 3D segment of a fold wave bounded by two adjacent Inflection Lines/Surfaces—isolating one complete Antiformal or Synformal closure.', f1: 'Width of one Fold Domain = λ / 2 (half-wavelength)', f2: 'Partitions a fold train into alternating antiformal & synformal domains' },
+    median:     { name: 'Median Plane', badge: 'Joins Inflection Lines', amber: false, desc: 'The continuous plane passing through ALL Inflection Lines of a single folded bedding surface, bisecting the fold train right through its geometric middle.', f1: 'Strictly parallel to both Enveloping Surfaces', f2: 'Reference datum from which Amplitude (A) is measured' },
+    envelope:   { name: 'Enveloping Surface', badge: 'Tangent to Hinges', amber: true, desc: 'The smooth imaginary surface tangent to ALL antiform crests (Upper Enveloping Surface) or ALL synform troughs (Lower Enveloping Surface) of a folded bed.', f1: 'Shows the overall regional attitude of a folded stratigraphic horizon', f2: 'Perpendicular spacing between upper & lower envelopes = 2A' },
+    wavelength: { name: 'Wavelength (λ)', badge: 'Crest → Crest', amber: false, desc: 'The distance measured parallel to the Median Plane between two consecutive corresponding points on a folded surface—such as adjacent antiform hinges.', f1: 'Also equals distance between two alternate Inflection Points', f2: 'Controlled by rock bed thickness & viscosity contrast' },
+    amplitude:  { name: 'Amplitude (A)', badge: 'Half-Height', amber: true, desc: 'The perpendicular distance from the Median Plane to either the Upper or Lower Enveloping Surface (strictly HALF of the total crest-to-trough height).', f1: 'Total crest-to-trough relief = 2A', f2: 'Higher A/λ ratio means tighter, steeper limbs' }
+  };
+
+  const QUIZ_QUESTIONS = [
+    { q: '1. What happens to the curvature of a folded bed at an Inflection Point?', opts: ['Curvature becomes ZERO and reverses from concave-down to concave-up', 'Curvature reaches its maximum', 'The bed becomes horizontal', 'The bed breaks into a fault'], ans: 0, exp: 'At an Inflection Point, d²y/dx² = 0 and curvature reverses between antiform and synform.' },
+    { q: '2. Which surface is defined by connecting ALL Inflection Lines of a single folded bedding surface?', opts: ['Enveloping Surface', 'Median Plane (Median Surface)', 'Axial Plane', 'Trough Plane'], ans: 1, exp: 'The Median Plane passes through every Inflection Line of a folded surface.' },
+    { q: '3. What is the Enveloping Surface of a fold train?', opts: ['The smooth surface tangent to all successive antiform hinges (or all synform hinges)', 'A vertical fracture plane', 'Always horizontal', 'The bottom of the Earth’s crust'], ans: 0, exp: 'Enveloping surfaces graze the fold hinges and reveal the overall regional dip of a folded layer.' },
+    { q: '4. How is Amplitude (A) strictly defined in structural geology?', opts: ['Total crest-to-trough distance (2A)', 'Half the crest-to-trough height—measured perpendicularly from the Median Plane to the Enveloping Surface', 'The distance between two crests', 'The thickness of sandstone'], ans: 1, exp: 'Amplitude A is the perpendicular distance from the Median Plane to the Enveloping Surface.' },
+    { q: '5. How wide is a single Fold Domain bounded by two adjacent Inflection Lines?', opts: ['One full wavelength (λ)', 'Half a wavelength (λ / 2)', 'Equal to Amplitude (A)', 'Zero'], ans: 1, exp: 'Adjacent inflection points are separated by exactly λ / 2, isolating one antiform or one synform.' }
+  ];
+
+  const state = {
+    elem: 'all', amplitude: 1.35, wavelength: 6.80, tilt: 0,
+    time: 0.90, playing: true, loop: true, speed: 1, autoOrbit: false,
+    viewMode: 'lab', showLabels: true, uiHidden: false,
+    mobileDrawer: null, quizTab: 'guide', quizAnswers: {}, dirty: true
+  };
+
+  const sm = { amp: state.amplitude, lam: state.wavelength, tilt: state.tilt };
+  const MAX_MYR = 10.0, BLOCK_W = 14.4, BLOCK_L = 10.8;
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16); keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024; keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -18; keyLight.shadow.camera.right = 18;
+  keyLight.shadow.camera.top = 18; keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+  scene.add(new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85));
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18); scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2; studioPlane.position.y = -5.8; studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+  const floorGrid = new THREE.GridHelper(34, 34, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.78; floorGrid.material.transparent = true; floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.1, 0), theta: 0.24, phi: 1.22, radius: 25.5,
+    tTheta: 0.24, tPhi: 1.22, tRadius: 25.5, minR: 11, maxR: 48, baseRadius: 25.5,
+    userZoomed: false, pointers: new Map(), prevPinch: 0, prevMid: { x: 0, y: 0 },
+    isDragging: false, isPanning: false, lastX: 0, lastY: 0
+  };
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+  function updateCameraTransform(imm) {
+    const k = imm ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sP = Math.sin(camCtrl.phi);
+    camera.position.set(camCtrl.target.x + camCtrl.radius * sP * Math.sin(camCtrl.theta), camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi), camCtrl.target.z + camCtrl.radius * sP * Math.cos(camCtrl.theta));
+    camera.lookAt(camCtrl.target);
+  }
+  function applyAspectAutoFit(w, h) {
+    const asp = w / Math.max(h, 1); camera.aspect = asp; camera.updateProjectionMatrix();
+    camCtrl.baseRadius = Math.min(44, asp < 1.1 ? (25.5 + (1.1 - asp) * 19.5) : 25.5);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+  function panTarget(dx, dy) {
+    const r = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(r, -dx); camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint(); canvas.setPointerCapture(e.pointerId); camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) { camCtrl.isDragging = true; camCtrl.isPanning = (e.button === 2 || e.shiftKey); camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY; }
+    else if (camCtrl.pointers.size === 2) { const pts = Array.from(camCtrl.pointers.values()); camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 }; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return; camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values()); const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) { camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1)))); camCtrl.userZoomed = true; }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018); camCtrl.prevPinch = dist; camCtrl.prevMid = mid; return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else { camCtrl.tTheta -= dx * 0.0075; camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075)); }
+    }
+  });
+  function endP(e) { camCtrl.pointers.delete(e.pointerId); if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0; if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; } }
+  canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { fadeHint(); e.preventDefault(); camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93))); camCtrl.userZoomed = true; }, { passive: false });
+
+  /* =========================================================
+     EXACT MULTI-WAVE FOLD TRAIN SOLVER (y = A * sin(2πx / λ))
+     ========================================================= */
+  const IFACE_Y0 = [-1.85, -1.24, -0.64, -0.04, 0.56, 1.12];
+  const STRATA_DEF = [
+    { color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { color: 0xb8895a, color2: 0xa3764b, topColor: 0xb8895a },
+    { color: 0xc99b63, color2: 0xb8895a, topColor: 0xd9b382 }
+  ];
+
+  const NU = isCompactViewport() ? 64 : 96;
+  const NZ = isCompactViewport() ? 20 : 28;
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+  function getWaveParams() {
+    const prog = 0.20 + 0.80 * easeInOut(state.time);
+    const A = sm.amp * prog;
+    const lam = sm.lam;
+    const tiltRad = (sm.tilt * Math.PI) / 180;
+    return { prog, A, lam, tiltRad };
+  }
+
+  // Maps local fold-train point (xLocal, yLocal, z) rotated by regional tiltRad!
+  function rotTilt(xl, yl, z, tiltRad, out) {
+    const c = Math.cos(tiltRad), s = Math.sin(tiltRad);
+    out.set(xl * c - yl * s, xl * s + yl * c, z);
+    return out;
+  }
+
+  function evalWavePoint(u, z, k, expShift, out) {
+    const { A, lam, tiltRad } = getWaveParams();
+    const xl = u * (BLOCK_W * 0.5);
+    // Clean periodic fold train: crests at x = -3λ/4, +λ/4; troughs at x = -λ/4, +3λ/4; inflections at x = -λ/2, 0, +λ/2!
+    const yl = IFACE_Y0[k] + A * Math.sin((2 * Math.PI * xl) / lam) + (expShift || 0);
+    return rotTilt(xl, yl, z, tiltRad, out);
+  }
+
+  // 5 Solid Watertight Volumetric Strata
+  const strataGroup = new THREE.Group(); scene.add(strataGroup);
+  const strataMeshes = [];
+  function createSolidStratum(def, layerIdx) {
+    const topV = (NU + 1) * (NZ + 1), botV = topV, fV = (NU + 1) * 2, bV = fV, lV = (NZ + 1) * 2, rV = lV;
+    const positions = new Float32Array((topV + botV + fV + bV + lV + rV) * 3);
+    const colors = new Float32Array(positions.length);
+    const indices = [];
+    const cTop = new THREE.Color(def.topColor), cS1 = new THREE.Color(def.color), cS2 = new THREE.Color(def.color2), cT = new THREE.Color();
+    const offTop = 0, offBot = topV, offFront = offBot + botV, offBack = offFront + fV, offLeft = offBack + bV, offRight = offLeft + lV;
+
+    for (let iz = 0; iz < NZ; iz++) for (let iu = 0; iu < NU; iu++) { const a = offTop + iz * (NU + 1) + iu, b = a + 1, c = a + (NU + 1), d = c + 1; indices.push(a, c, b, b, c, d); }
+    for (let iz = 0; iz <= NZ; iz++) for (let iu = 0; iu <= NU; iu++) { const idx = offTop + iz * (NU + 1) + iu; cT.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.05); colors[idx * 3] = cT.r; colors[idx * 3 + 1] = cT.g; colors[idx * 3 + 2] = cT.b; }
+    for (let iz = 0; iz < NZ; iz++) for (let iu = 0; iu < NU; iu++) { const a = offBot + iz * (NU + 1) + iu, b = a + 1, c = a + (NU + 1), d = c + 1; indices.push(a, b, c, b, d, c); }
+    for (let i = 0; i < botV; i++) { const idx = offBot + i; cT.copy(cS2).multiplyScalar(0.84); colors[idx * 3] = cT.r; colors[idx * 3 + 1] = cT.g; colors[idx * 3 + 2] = cT.b; }
+
+    function wall(off, segs, flip) {
+      for (let i = 0; i < segs; i++) { const t0 = off + i * 2, b0 = t0 + 1, t1 = off + (i + 1) * 2, b1 = t1 + 1; if (!flip) indices.push(t0, b0, t1, t1, b0, b1); else indices.push(t0, t1, b0, t1, b1, b0); }
+      for (let i = 0; i <= segs; i++) {
+        const ti = off + i * 2, bi = ti + 1, band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.05;
+        cT.copy(cS1).offsetHSL(0, 0, band); colors[ti * 3] = cT.r; colors[ti * 3 + 1] = cT.g; colors[ti * 3 + 2] = cT.b;
+        cT.copy(cS2).offsetHSL(0, 0, band - 0.03); colors[bi * 3] = cT.r; colors[bi * 3 + 1] = cT.g; colors[bi * 3 + 2] = cT.b;
+      }
+    }
+    wall(offFront, NU, false); wall(offBack, NU, true); wall(offLeft, NZ, false); wall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide }));
+    mesh.castShadow = true; mesh.receiveShadow = true; strataGroup.add(mesh);
+    return { geo, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  const pT = new THREE.Vector3(), pB = new THREE.Vector3();
+  function updateStrataGeometry(exp) {
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s], pos = st.geo.attributes.position.array, expS = (s - 2) * 0.92 * exp;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          const u = -1 + (iu / NU) * 2;
+          evalWavePoint(u, z, s + 1, expS, pT); evalWavePoint(u, z, s, expS, pB);
+          const iT = (offTop + iz * (NU + 1) + iu) * 3, iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iT] = pT.x; pos[iT + 1] = pT.y; pos[iT + 2] = pT.z;
+          pos[iB] = pB.x; pos[iB + 1] = pB.y; pos[iB + 2] = pB.z;
+          if (iz === NZ) { const w = (offFront + iu * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iz === 0)  { const w = (offBack  + iu * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iu === 0)  { const w = (offLeft  + iz * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iu === NU) { const w = (offRight + iz * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true; st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     ALL 8 WAVE GEOMETRY OVERLAYS (INFLECTION, LIMB, DOMAIN,
+     MEDIAN PLANE, ENVELOPING SURFACES, WAVELENGTH λ & AMPLITUDE A)
+     ========================================================= */
+  const overlayGroup = new THREE.Group(); scene.add(overlayGroup);
+  function createPlane(hex, op) {
+    const pos = new Float32Array(12); const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex([0, 2, 1, 1, 2, 3]);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.22, transparent: true, opacity: op, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    overlayGroup.add(mesh);
+    const bPos = new Float32Array(15); const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const border = new THREE.Line(bGeo, new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.88 }));
+    overlayGroup.add(border);
+    return { mesh, geo, pos, border, bGeo, bPos };
+  }
+  function setPlane4(pl, c0, c1, c2, c3) {
+    const p = pl.pos, b = pl.bPos;
+    p[0] = c0.x; p[1] = c0.y; p[2] = c0.z; p[3] = c1.x; p[4] = c1.y; p[5] = c1.z;
+    p[6] = c2.x; p[7] = c2.y; p[8] = c2.z; p[9] = c3.x; p[10] = c3.y; p[11] = c3.z;
+    pl.geo.attributes.position.needsUpdate = true; pl.geo.computeVertexNormals();
+    b[0] = c0.x; b[1] = c0.y; b[2] = c0.z; b[3] = c2.x; b[4] = c2.y; b[5] = c2.z;
+    b[6] = c3.x; b[7] = c3.y; b[8] = c3.z; b[9] = c1.x; b[10] = c1.y; b[11] = c1.z;
+    b[12] = c0.x; b[13] = c0.y; b[14] = c0.z; pl.bGeo.attributes.position.needsUpdate = true;
+  }
+
+  // Median Plane (Cyan) + Upper & Lower Enveloping Surfaces (Amber) + Fold Domain Box (Cyan)
+  const medianPlane = createPlane(0x38bdf8, 0.18);
+  const envUpper = createPlane(0xf59e0b, 0.16);
+  const envLower = createPlane(0xf59e0b, 0.14);
+  const domainWallL = createPlane(0x38bdf8, 0.20);
+  const domainWallR = createPlane(0x38bdf8, 0.20);
+
+  // Inflection Points (3 amber spheres at x = -λ/2, 0, +λ/2 on top Sandstone bed front cutaway) & Inflection Lines (3 amber rods!)
+  const infSpheres = [], infRods = [];
+  const spGeo = new THREE.SphereGeometry(0.14, 12, 10), spMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+  const rodGeo = new THREE.CylinderGeometry(0.068, 0.068, 1, 10);
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Mesh(spGeo, spMat); overlayGroup.add(sp); infSpheres.push(sp);
+    const rd = new THREE.Mesh(rodGeo, spMat); overlayGroup.add(rd); infRods.push(rd);
+  }
+
+  // Wavelength (λ) Calliper Rod + End Ticks (Cyan) & Amplitude (A) Calliper Rod (Amber) + Highlighted Limb Curve!
+  const lamRod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  const ampRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  overlayGroup.add(lamRod); overlayGroup.add(ampRod);
+
+  const limbCurvePos = new Float32Array(25 * 3); const limbGeo = new THREE.BufferGeometry();
+  limbGeo.setAttribute('position', new THREE.BufferAttribute(limbCurvePos, 3));
+  const limbLine = new THREE.Line(limbGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+  overlayGroup.add(limbLine);
+
+  // Horizontal Compression Chevrons + Bedding Flexural-Slip Streamlines
+  const FLOW_N = 120;
+  const fPos = new Float32Array(FLOW_N * 3), fCol = new Float32Array(FLOW_N * 3), fMeta = [];
+  for (let i = 0; i < FLOW_N; i++) {
+    fMeta.push({ phase: hash2(i * 1.3, 5.1), layerK: 1 + (i % 4), speed: 0.20 + hash2(i * 3.9, 1.7) * 0.12 });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.5);
+    fCol[i * 3] = c.r; fCol[i * 3 + 1] = c.g; fCol[i * 3 + 2] = c.b;
+  }
+  const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3)); fGeo.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+  overlayGroup.add(new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 0.20, vertexColors: true, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false })));
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.32); chevShape.lineTo(0.40, 0); chevShape.lineTo(0, -0.32);
+  chevShape.lineTo(0.13, -0.32); chevShape.lineTo(0.53, 0); chevShape.lineTo(0.13, 0.32); chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const chevs = [];
+  for (let side = -1; side <= 1; side += 2) for (let k = 0; k < 3; k++) {
+    const m = new THREE.Mesh(chevGeo, chevMat); if (side > 0) m.rotation.y = Math.PI;
+    m.userData = { side, k }; overlayGroup.add(m); chevs.push(m);
+  }
+
+  const labelDefs = [
+    { id: 'infpoint',   text: 'Inflection Point', amber: true },
+    { id: 'infline',    text: 'Inflection Line',  amber: true },
+    { id: 'limb',       text: 'Limb',             amber: false },
+    { id: 'domain',     text: 'Fold Domain (λ/2)',amber: false },
+    { id: 'median',     text: 'Median Plane',     amber: false },
+    { id: 'envelope',   text: 'Enveloping Surface', amber: true },
+    { id: 'wavelength', text: 'Wavelength (λ)',   amber: false },
+    { id: 'amplitude',  text: 'Amplitude (A)',    amber: true }
+  ];
+  const labelAnchors = {}, labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div'); el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el); labelDoms[d.id] = el;
+  });
+
+  const upV = new THREE.Vector3(0, 1, 0);
+  function posRod(mesh, a, b) {
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    mesh.position.copy(mid); mesh.scale.set(1, Math.max(0.01, dir.length()), 1);
+    mesh.quaternion.setFromUnitVectors(upV, dir.normalize());
+  }
+
+  function updateOverlays(exp) {
+    const halfL = BLOCK_L * 0.5, halfW = BLOCK_W * 0.5;
+    const { A, lam, tiltRad } = getWaveParams();
+    const yMed = IFACE_Y0[5] + 2 * 0.92 * exp; // Reference surface = top Upper Sandstone bed!
+    const e = state.elem;
+
+    overlayGroup.visible = state.viewMode !== 'studio';
+
+    // 1. Median Plane (passes strictly through all Inflection Lines at y = yMed!)
+    const showMed = (e === 'all' || e === 'median' || e === 'amplitude');
+    setPlane4(medianPlane,
+      rotTilt(-halfW, yMed, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(-halfW, yMed,  halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed,  halfL, tiltRad, new THREE.Vector3())
+    );
+    medianPlane.mesh.visible = showMed; medianPlane.border.visible = showMed;
+
+    // 2. Upper & Lower Enveloping Surfaces (tangent to ALL crests at yMed + A and troughs at yMed - A!)
+    const showEnv = (e === 'all' || e === 'envelope' || e === 'amplitude');
+    setPlane4(envUpper,
+      rotTilt(-halfW, yMed + A, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed + A, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(-halfW, yMed + A,  halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed + A,  halfL, tiltRad, new THREE.Vector3())
+    );
+    setPlane4(envLower,
+      rotTilt(-halfW, yMed - A, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed - A, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(-halfW, yMed - A,  halfL, tiltRad, new THREE.Vector3()),
+      rotTilt( halfW, yMed - A,  halfL, tiltRad, new THREE.Vector3())
+    );
+    envUpper.mesh.visible = showEnv; envUpper.border.visible = showEnv;
+    envLower.mesh.visible = showEnv; envLower.border.visible = showEnv;
+
+    // 3. Inflection Points & Inflection Lines at x = -λ/2, 0, +λ/2
+    const showIP = (e === 'all' || e === 'infpoint' || e === 'infline' || e === 'median');
+    const showIL = (e === 'all' || e === 'infline' || e === 'median');
+    const infXs = [-lam * 0.5, 0, lam * 0.5];
+    for (let i = 0; i < 3; i++) {
+      const ix = infXs[i];
+      const inB = Math.abs(ix) <= halfW - 0.1;
+      const pF = rotTilt(ix, yMed, halfL + 0.10, tiltRad, new THREE.Vector3());
+      const pB = rotTilt(ix, yMed, -halfL, tiltRad, new THREE.Vector3());
+      infSpheres[i].position.copy(pF);
+      infSpheres[i].visible = showIP && inB;
+      infSpheres[i].scale.setScalar(e === 'infpoint' ? 1.45 : 1.0);
+      posRod(infRods[i], pB, rotTilt(ix, yMed, halfL, tiltRad, new THREE.Vector3()));
+      infRods[i].visible = showIL && inB;
+    }
+
+    // 4. Fold Domain (1 complete antiformal domain between x = 0 and x = +λ/2!)
+    const showDom = (e === 'all' || e === 'domain');
+    const xD1 = 0, xD2 = Math.min(halfW - 0.1, lam * 0.5);
+    setPlane4(domainWallL,
+      rotTilt(xD1, yMed + A + 0.5, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD1, yMed - A - 0.5, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD1, yMed + A + 0.5,  halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD1, yMed - A - 0.5,  halfL, tiltRad, new THREE.Vector3())
+    );
+    setPlane4(domainWallR,
+      rotTilt(xD2, yMed + A + 0.5, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD2, yMed - A - 0.5, -halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD2, yMed + A + 0.5,  halfL, tiltRad, new THREE.Vector3()),
+      rotTilt(xD2, yMed - A - 0.5,  halfL, tiltRad, new THREE.Vector3())
+    );
+    domainWallL.mesh.visible = showDom; domainWallL.border.visible = showDom;
+    domainWallR.mesh.visible = showDom; domainWallR.border.visible = showDom;
+
+    // 5. Wavelength (λ) Calliper from Crest 1 (x = -3λ/4) to Crest 2 (x = +λ/4)
+    const showLam = (e === 'all' || e === 'wavelength');
+    const xC1 = -0.75 * lam, xC2 = 0.25 * lam;
+    const pL1 = rotTilt(xC1, yMed + A + 0.55, halfL + 0.15, tiltRad, new THREE.Vector3());
+    const pL2 = rotTilt(xC2, yMed + A + 0.55, halfL + 0.15, tiltRad, new THREE.Vector3());
+    posRod(lamRod, pL1, pL2);
+    lamRod.visible = showLam;
+
+    // 6. Amplitude (A) Calliper from Median Plane to Upper Enveloping Surface at Crest 2 (x = +λ/4)
+    const showAmp = (e === 'all' || e === 'amplitude');
+    const pA1 = rotTilt(xC2, yMed, halfL + 0.18, tiltRad, new THREE.Vector3());
+    const pA2 = rotTilt(xC2, yMed + A, halfL + 0.18, tiltRad, new THREE.Vector3());
+    posRod(ampRod, pA1, pA2);
+    ampRod.visible = showAmp;
+
+    // 7. Highlighted Limb Curve from Synform Trough (x = -λ/4) up to Antiform Crest (x = +λ/4)
+    const showLimb = (e === 'all' || e === 'limb');
+    const pTmp = new THREE.Vector3();
+    for (let i = 0; i < 25; i++) {
+      const xl = (-0.25 + (i / 24) * 0.50) * lam;
+      const yl = yMed + A * Math.sin((2 * Math.PI * xl) / lam) + 0.08;
+      rotTilt(xl, yl, halfL + 0.14, tiltRad, pTmp);
+      limbCurvePos[i * 3] = pTmp.x; limbCurvePos[i * 3 + 1] = pTmp.y; limbCurvePos[i * 3 + 2] = pTmp.z;
+    }
+    limbGeo.attributes.position.needsUpdate = true;
+    limbLine.visible = showLimb;
+
+    // 8. Telemetry & 3D Labels
+    const maxDipDeg = (Math.atan((2 * Math.PI * A) / lam) * 180) / Math.PI;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('val-lam', lam.toFixed(2) + ' km');
+    set('val-amp', A.toFixed(2) + ' km');
+    set('val-dip', maxDipDeg.toFixed(1) + '°');
+    set('m-val-lam', lam.toFixed(2) + ' km'); set('m-val-amp', A.toFixed(2) + ' km'); set('m-val-dip', maxDipDeg.toFixed(1) + '°');
+
+    labelAnchors.infpoint.copy(rotTilt(0, yMed - 0.55, halfL + 0.18, tiltRad, new THREE.Vector3()));
+    labelAnchors.infline.copy(rotTilt(-lam * 0.5, yMed + 0.45, -halfL * 0.25, tiltRad, new THREE.Vector3()));
+    labelAnchors.limb.copy(rotTilt(0.08 * lam, yMed + 0.35, halfL + 0.25, tiltRad, new THREE.Vector3()));
+    labelAnchors.domain.copy(rotTilt(0.25 * lam, yMed + A + 1.15, -halfL * 0.3, tiltRad, new THREE.Vector3()));
+    labelAnchors.median.copy(rotTilt(halfW - 0.8, yMed + 0.25, halfL * 0.3, tiltRad, new THREE.Vector3()));
+    labelAnchors.envelope.copy(rotTilt(-halfW + 1.2, yMed + A + 0.45, -halfL * 0.2, tiltRad, new THREE.Vector3()));
+    labelAnchors.wavelength.copy(pL1).lerp(pL2, 0.5).add(new THREE.Vector3(0, 0.45, 0));
+    labelAnchors.amplitude.copy(pA1).lerp(pA2, 0.5).add(new THREE.Vector3(0.95, 0, 0));
+
+    labelDoms.wavelength.querySelector('.l-txt').textContent = 'Wavelength λ = ' + lam.toFixed(1) + ' km';
+    labelDoms.amplitude.querySelector('.l-txt').textContent = 'Amplitude A = ' + A.toFixed(2) + ' km';
+
+    draw2DWave(A, lam);
+  }
+
+  function updateAnimatedFlow(sec, exp) {
+    if (!overlayGroup.visible) return;
+    const halfL = BLOCK_L * 0.5, p = new THREE.Vector3();
+    for (let i = 0; i < FLOW_N; i++) {
+      const fm = fMeta[i], prog = (fm.phase + sec * fm.speed) % 1;
+      const u = -0.94 + prog * 1.88;
+      evalWavePoint(u, halfL + 0.14, fm.layerK, (fm.layerK - 2.5) * 0.92 * exp, p);
+      fPos[i * 3] = p.x; fPos[i * 3 + 1] = p.y; fPos[i * 3 + 2] = p.z;
+    }
+    fGeo.attributes.position.needsUpdate = true;
+
+    for (let i = 0; i < chevs.length; i++) {
+      const c = chevs[i], { side, k } = c.userData, prog = (sec * 0.45 + k / 3) % 1;
+      c.position.set(side * (BLOCK_W * 0.5 + 0.9 + 2.4 * (1 - prog)), -0.3, (k - 1) * 3.0);
+      c.scale.setScalar(0.86 + Math.sin(prog * Math.PI) * 0.24);
+    }
+  }
+
+  const pVec = new THREE.Vector3();
+  function updateLabels() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (state.elem !== 'all' && d.id !== state.elem) { dom.style.display = 'none'; return; }
+      pVec.copy(labelAnchors[d.id]).project(camera);
+      if (pVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (pVec.x * 0.5 + 0.5) * w, y = (-pVec.y * 0.5 + 0.5) * h;
+      dom.style.display = (x < -40 || x > w + 40 || y < -20 || y > h + 20) ? 'none' : 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px'; dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  const wCan = document.getElementById('wave-canvas'), wCtx = wCan.getContext('2d');
+  function draw2DWave(A, lam) {
+    const W = wCan.width, H = wCan.height, cx0 = W * 0.5, cy0 = H * 0.52, scX = 18.0, scY = 18.0;
+    wCtx.clearRect(0, 0, W, H); wCtx.fillStyle = '#0f172a'; wCtx.fillRect(0, 0, W, H);
+
+    // Enveloping lines (amber dashed) & Median line (cyan dashed)
+    const yEnvT = cy0 - A * scY, yEnvB = cy0 + A * scY;
+    wCtx.strokeStyle = 'rgba(245, 158, 11, 0.55)'; wCtx.lineWidth = 1.2; wCtx.setLineDash([4, 3]);
+    wCtx.beginPath(); wCtx.moveTo(10, yEnvT); wCtx.lineTo(W - 10, yEnvT); wCtx.moveTo(10, yEnvB); wCtx.lineTo(W - 10, yEnvB); wCtx.stroke();
+    wCtx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    wCtx.beginPath(); wCtx.moveTo(10, cy0); wCtx.lineTo(W - 10, cy0); wCtx.stroke();
+    wCtx.setLineDash([]);
+
+    // Fold wave curve
+    wCtx.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const xl = -7.0 + (i / 80) * 14.0;
+      const yl = A * Math.sin((2 * Math.PI * xl) / lam);
+      const px = cx0 + xl * scX, py = cy0 - yl * scY;
+      if (i === 0) wCtx.moveTo(px, py); else wCtx.lineTo(px, py);
+    }
+    wCtx.strokeStyle = '#d9b382'; wCtx.lineWidth = 2.6; wCtx.stroke();
+
+    // Inflection point dots on Median line
+    [-lam * 0.5, 0, lam * 0.5].forEach((ix) => {
+      const px = cx0 + ix * scX;
+      if (px > 12 && px < W - 12) {
+        wCtx.beginPath(); wCtx.arc(px, cy0, 4, 0, Math.PI * 2); wCtx.fillStyle = '#f59e0b'; wCtx.fill();
+        wCtx.strokeStyle = '#ffffff'; wCtx.lineWidth = 1.2; wCtx.stroke();
+      }
+    });
+    document.getElementById('wave-tag').textContent = 'A/λ = ' + (A / lam).toFixed(2);
+  }
+
+  // UI Wiring
+  function selectElem(id) {
+    state.elem = id;
+    document.querySelectorAll('[data-elem]').forEach((b) => b.classList.toggle('active', b.dataset.elem === id));
+    const inf = ELEMS[id];
+    const nEl = document.getElementById('study-name'); nEl.textContent = inf.name; nEl.className = 'study-name' + (inf.amber ? ' amber' : '');
+    const bEl = document.getElementById('study-badge'); bEl.textContent = inf.badge; bEl.className = 'badge-pill' + (inf.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = inf.desc;
+    document.getElementById('study-facts').innerHTML = '<span><strong>Geometry:</strong> ' + inf.f1 + '</span><span><span class="amber-k">Rule:</span> ' + inf.f2 + '</span>';
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-elem]').forEach((b) => b.addEventListener('click', () => selectElem(b.dataset.elem)));
+
+  const slAmp = document.getElementById('sl-amp'), slLam = document.getElementById('sl-lam'), slTilt = document.getElementById('sl-tilt'), slTime = document.getElementById('sl-time');
+  function syncUI() {
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-lam').textContent = state.wavelength.toFixed(2) + ' km';
+    document.getElementById('lbl-tilt').textContent = state.tilt + '°';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr; document.getElementById('m-lbl-time').textContent = myr;
+    slAmp.value = state.amplitude; slLam.value = state.wavelength; slTilt.value = state.tilt; slTime.value = state.time;
+  }
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); syncUI(); state.dirty = true; });
+  slLam.addEventListener('input', (e) => { state.wavelength = parseFloat(e.target.value); syncUI(); state.dirty = true; });
+  slTilt.addEventListener('input', (e) => { state.tilt = parseInt(e.target.value, 10); syncUI(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlay(); syncUI(); state.dirty = true; });
+
+  function setViewMode(m) { state.viewMode = m; document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === m)); state.dirty = true; }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const bP = document.getElementById('btn-play'), mBP = document.getElementById('m-btn-play');
+  const bL = document.getElementById('btn-loop'), mBL = document.getElementById('m-btn-loop');
+  const bS = document.getElementById('btn-speed'), mBS = document.getElementById('m-btn-speed');
+  const bLb = document.getElementById('btn-labels'), mBLb = document.getElementById('m-btn-labels');
+  const bO = document.getElementById('btn-orbit');
+  function updatePlay() { bP.textContent = mBP.textContent = state.playing ? 'Pause' : 'Play'; bP.classList.toggle('active', state.playing); mBP.classList.toggle('active', state.playing); }
+  function togglePlay() { state.playing = !state.playing; updatePlay(); }
+  bP.addEventListener('click', togglePlay); mBP.addEventListener('click', togglePlay);
+  document.getElementById('btn-reset').addEventListener('click', () => { camCtrl.tTheta = 0.24; camCtrl.tPhi = 1.22; camCtrl.tRadius = camCtrl.baseRadius; camCtrl.target.set(0, 0.1, 0); camCtrl.userZoomed = false; state.amplitude = 1.35; state.wavelength = 6.80; state.tilt = 0; state.time = 0.90; setViewMode('lab'); selectElem('all'); syncUI(); });
+  function togLoop() { state.loop = !state.loop; bL.classList.toggle('active', state.loop); mBL.classList.toggle('active', state.loop); }
+  bL.addEventListener('click', togLoop); mBL.addEventListener('click', togLoop);
+  const SP = [0.5, 1, 2]; function cycSp() { state.speed = SP[(SP.indexOf(state.speed) + 1) % SP.length]; bS.textContent = mBS.textContent = state.speed + '×'; }
+  bS.addEventListener('click', cycSp); mBS.addEventListener('click', cycSp);
+  function togLbl() { state.showLabels = !state.showLabels; bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels); }
+  bLb.addEventListener('click', togLbl); mBLb.addEventListener('click', togLbl); bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels);
+  bO.addEventListener('click', () => { state.autoOrbit = !state.autoOrbit; bO.classList.toggle('active', state.autoOrbit); });
+
+  function setUiHidden(h) { state.uiHidden = h; appRoot.classList.toggle('ui-hidden', h); }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+  window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); togglePlay(); } else if (e.key === 'h' || e.key === 'H') setUiHidden(!state.uiHidden); else if (e.key === 'Escape' && guideModal.classList.contains('open')) closeGuide(); });
+  document.querySelectorAll('[data-collapse]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.textContent = document.getElementById(b.dataset.collapse).classList.toggle('collapsed') ? '+' : '–'; }));
+  document.querySelectorAll('[data-drag-target]').forEach((hd) => {
+    const pn = document.getElementById(hd.dataset.dragTarget); let dr = false, sx = 0, sy = 0, ol = 0, ot = 0;
+    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dr = true; const r = pn.getBoundingClientRect(), rr = appRoot.getBoundingClientRect(); ol = r.left - rr.left; ot = r.top - rr.top; sx = e.clientX; sy = e.clientY; pn.style.left = ol + 'px'; pn.style.top = ot + 'px'; pn.style.right = 'auto'; hd.setPointerCapture(e.pointerId); });
+    hd.addEventListener('pointermove', (e) => { if (!dr) return; pn.style.left = Math.max(8, Math.min(appRoot.clientWidth - pn.offsetWidth - 8, ol + e.clientX - sx)) + 'px'; pn.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, ot + e.clientY - sy)) + 'px'; });
+    hd.addEventListener('pointerup', () => { dr = false; });
+  });
+
+  // Mobile Drawer
+  const mobileDrawer = document.getElementById('mobile-drawer'), drawerTitle = document.getElementById('drawer-title'), drawerBody = document.getElementById('drawer-body');
+  const mBI = document.getElementById('m-btn-info'), mBC = document.getElementById('m-btn-ctrl');
+  function openDr(t) { if (state.mobileDrawer === t) { closeDr(); return; } state.mobileDrawer = t; mBI.classList.toggle('active', t === 'info'); mBC.classList.toggle('active', t === 'controls'); mobileDrawer.classList.add('open'); renderDr(); }
+  function closeDr() { state.mobileDrawer = null; mBI.classList.remove('active'); mBC.classList.remove('active'); mobileDrawer.classList.remove('open'); }
+  mBI.addEventListener('click', () => openDr('info')); mBC.addEventListener('click', () => openDr('controls')); document.getElementById('m-btn-close').addEventListener('click', closeDr);
+  function renderDr() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Wave Telemetry';
+      drawerBody.innerHTML = '<div class="telemetry-grid"><div class="metric-card"><span class="metric-label">λ</span><span id="m-val-lam" class="metric-value">' + state.wavelength.toFixed(1) + ' km</span></div><div class="metric-card amber"><span class="metric-label">A</span><span id="m-val-amp" class="metric-value">' + state.amplitude.toFixed(2) + ' km</span></div><div class="metric-card"><span class="metric-label">Max Dip</span><span id="m-val-dip" class="metric-value">' + document.getElementById('val-dip').textContent + '</span></div></div>';
+    } else {
+      drawerTitle.textContent = 'Wave Controls';
+      drawerBody.innerHTML = '<div class="ctrl-section"><div class="slider-row"><div class="slider-top"><span class="slider-name">Amplitude (A)</span><span id="m-a" class="slider-val amber">' + state.amplitude.toFixed(2) + ' km</span></div><input id="ms-a" class="amber-sl" type="range" min="0.55" max="1.85" step="0.05" value="' + state.amplitude + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">Wavelength (λ)</span><span id="m-l" class="slider-val">' + state.wavelength.toFixed(2) + ' km</span></div><input id="ms-l" type="range" min="4.80" max="9.20" step="0.20" value="' + state.wavelength + '"></div></div>';
+      document.getElementById('ms-a').addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); document.getElementById('m-a').textContent = state.amplitude.toFixed(2) + ' km'; syncUI(); state.dirty = true; });
+      document.getElementById('ms-l').addEventListener('input', (e) => { state.wavelength = parseFloat(e.target.value); document.getElementById('m-l').textContent = state.wavelength.toFixed(2) + ' km'; syncUI(); state.dirty = true; });
+    }
+  }
+
+  // Student Guide & Quiz
+  const guideModal = document.getElementById('guide-modal'), guideBody = document.getElementById('guide-body'), tabGuide = document.getElementById('tab-guide'), tabQuiz = document.getElementById('tab-quiz');
+  function openGuide() { guideModal.classList.add('open'); renderGuide(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide); document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide); guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuide(); }); tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuide(); });
+  function renderGuide() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide'); tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let rows = '';
+      Object.keys(ELEMS).filter((k) => k !== 'all').forEach((k) => { const it = ELEMS[k]; rows += '<tr><td style="color:' + (it.amber ? 'var(--amber)' : 'var(--cyan)') + ';">' + it.name + '</td><td>' + it.desc + '</td></tr>'; });
+      guideBody.innerHTML = '<p style="margin-top:0;">Complete reference for all <strong>8 Fold Wave Elements</strong>:</p><table class="cmp-table"><thead><tr><th>Element</th><th>Exact Geological Definition</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    } else {
+      let sc = 0, an = 0; QUIZ_QUESTIONS.forEach((q, i) => { if (state.quizAnswers[i] !== undefined) { an++; if (state.quizAnswers[i] === q.ans) sc++; } });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + an + '/' + QUIZ_QUESTIONS.length + ' • Score: <strong style="color:var(--cyan);">' + sc + '/' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-rq" class="icon-btn" type="button">Reset</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const pk = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((o, oi) => { let c = 'quiz-opt'; if (pk !== undefined) { if (oi === q.ans) c += ' correct'; else if (oi === pk) c += ' wrong'; } html += '<button class="' + c + '" data-qi="' + qi + '" data-oi="' + oi + '" type="button">' + o + '</button>'; });
+        html += '</div>' + (pk !== undefined ? '<div class="quiz-feedback">' + (pk === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>' : '') + '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((b) => b.addEventListener('click', () => { state.quizAnswers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10); renderGuide(); }));
+      document.getElementById('btn-rq').addEventListener('click', () => { state.quizAnswers = {}; renderGuide(); });
+    }
+  }
+
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight; if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2)); renderer.setSize(w, h, false); applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot); handleResize();
+
+  let expSm = 0, playDir = 1, lastTs = performance.now(), sec = 0, rafId = null;
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000); lastTs = now; sec += dt;
+    if (state.playing) {
+      state.time += dt * 0.072 * state.speed * playDir;
+      if (state.time >= 1.0) { state.time = 1.0; if (state.loop) playDir = -1; else { state.playing = false; updatePlay(); } }
+      else if (state.time <= 0.0) { state.time = 0.0; playDir = 1; }
+      state.dirty = true; syncUI();
+    }
+    const damp = Math.min(1, dt * 10);
+    if (Math.abs(state.amplitude - sm.amp) > 0.002) { sm.amp += (state.amplitude - sm.amp) * damp; state.dirty = true; } else sm.amp = state.amplitude;
+    if (Math.abs(state.wavelength - sm.lam) > 0.005) { sm.lam += (state.wavelength - sm.lam) * damp; state.dirty = true; } else sm.lam = state.wavelength;
+    if (Math.abs(state.tilt - sm.tilt) > 0.02) { sm.tilt += (state.tilt - sm.tilt) * damp; state.dirty = true; } else sm.tilt = state.tilt;
+
+    const tExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(tExp - expSm) > 0.002) { expSm += (tExp - expSm) * Math.min(1, dt * 7); state.dirty = true; } else if (expSm !== tExp) { expSm = tExp; state.dirty = true; }
+    if (state.dirty) { updateStrataGeometry(expSm); updateOverlays(expSm); state.dirty = false; }
+    updateAnimatedFlow(sec, expSm);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+    updateCameraTransform(false); renderer.render(scene, camera); updateLabels();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } } else { lastTs = performance.now(); if (rafId === null) rafId = requestAnimationFrame(animate); } });
+
+  syncUI(); updateCameraTransform(true); updateStrataGeometry(0); updateOverlays(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
