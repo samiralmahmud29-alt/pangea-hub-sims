@@ -1,0 +1,2566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Structural Geology Lab — Fold Crest, Crest Point, Crest Line &amp; Crest Plane</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-hi: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #0b1120;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 38%, #162033 0%, #0b1120 74%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* 3D Floating Pill Labels */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 5;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  }
+  .geo-label:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+    z-index: 9;
+  }
+  .geo-label.spotlight {
+    border-color: var(--amber);
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 6px 20px rgba(0, 0, 0, 0.5);
+    z-index: 10;
+  }
+  .geo-label.cyan-spot.spotlight {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+  .geo-label.dimmed { opacity: 0.24; }
+  .geo-label .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    flex-shrink: 0;
+  }
+  .geo-label.amber .dot {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  .geo-label .dim-tag {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    padding-left: 2px;
+  }
+
+  /* Glassmorphism Desktop Panels */
+  .hud-panel {
+    position: absolute;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    z-index: 20;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: grab;
+  }
+  .panel-header:active { cursor: grabbing; }
+  .panel-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .lab-badge {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    font-size: 10.5px;
+    color: var(--muted);
+    display: block;
+    margin-top: 1px;
+  }
+  .panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.65);
+    color: var(--text);
+    border-radius: 8px;
+    height: 26px;
+    min-width: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .icon-btn:hover {
+    background: rgba(51, 65, 85, 0.85);
+    border-color: var(--border-hi);
+  }
+  .icon-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .icon-btn.amber-active {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .panel-body {
+    padding: 10px 12px 12px;
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .hud-panel.collapsed .panel-body { display: none; }
+  .hud-panel.collapsed .panel-header { border-bottom: none; }
+
+  #panel-info { top: 14px; left: 14px; width: 292px; }
+  #panel-controls { top: 14px; right: 14px; width: 292px; }
+
+  /* Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Study Spotlight Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 9px;
+    padding: 9px 10px;
+    margin-bottom: 9px;
+  }
+  .study-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .study-term {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--amber);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .study-term.cyan { color: var(--cyan); }
+  .dim-badge {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--cyan);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+  }
+  .study-def {
+    font-size: 11.5px;
+    color: #e2e8f0;
+    margin: 0 0 5px;
+    line-height: 1.44;
+  }
+  .study-math {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--cyan);
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 6px;
+    padding: 4px 7px;
+    margin-bottom: 5px;
+  }
+  .study-tip {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin: 0;
+    padding-top: 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .study-tip strong { color: var(--amber); font-weight: 600; }
+
+  /* Stratigraphy Legend */
+  .strata-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .strata-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .strata-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 11px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 700;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+  .seg-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    color: var(--cyan);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+
+  .slider-row { margin-bottom: 8px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 3px;
+  }
+  .slider-name { font-size: 11.5px; font-weight: 500; color: #e2e8f0; }
+  .slider-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    cursor: pointer;
+  }
+
+  /* 4-Step Crest Hierarchy Buttons */
+  .hierarchy-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .hier-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.65);
+    color: #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .hier-btn:hover { border-color: rgba(245, 158, 11, 0.55); color: var(--text); }
+  .hier-btn.selected {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: var(--amber);
+    color: var(--text);
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.16);
+  }
+  .hier-left { display: flex; align-items: center; gap: 7px; }
+  .hier-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 6px var(--amber);
+    flex-shrink: 0;
+  }
+  .hier-dim {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .action-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    max-width: calc(100% - 28px);
+  }
+  .timeline-scrub-wrap { display: flex; align-items: center; gap: 8px; width: 210px; }
+  .time-readout {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cyan);
+    min-width: 58px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hide UI Master Restore */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 40;
+    display: none;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-hi);
+    color: var(--cyan);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+  .ui-hidden .hud-panel,
+  .ui-hidden #timeline-bar,
+  .ui-hidden #mobile-topbar,
+  .ui-hidden #mobile-minipill,
+  .ui-hidden #mobile-drawer { display: none !important; }
+  .ui-hidden #restore-ui-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Mobile / Small Embed UI */
+  #mobile-topbar {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 36px;
+    padding: 0 8px;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 25;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .mobile-title {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text);
+    border-radius: 7px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+  }
+  .m-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  #mobile-minipill {
+    display: none;
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 8px;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+
+  #mobile-drawer {
+    display: none;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 52px;
+    max-height: 45%;
+    z-index: 26;
+    background: var(--glass-strong);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .drawer-title { font-size: 12px; font-weight: 700; color: var(--cyan); }
+  .drawer-body { padding: 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(2, 6, 23, 0.74);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 620px;
+    max-height: 88%;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid var(--border-hi);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.6);
+  }
+  .modal-body {
+    padding: 14px 16px 18px;
+    overflow-y: auto;
+    line-height: 1.55;
+    font-size: 12.5px;
+    color: #e2e8f0;
+  }
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .guide-item {
+    background: rgba(30, 41, 59, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 10px;
+  }
+  .guide-item h4 {
+    margin: 0 0 4px;
+    font-size: 12px;
+    color: var(--amber);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .guide-item p { margin: 0; font-size: 11.5px; color: #cbd5e1; }
+
+  .exp-box {
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 9px;
+    padding: 10px 12px;
+    margin-top: 8px;
+  }
+  .exp-box h4 { margin: 0 0 6px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 5px; font-size: 11.8px; }
+
+  .quiz-q {
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    margin-bottom: 10px;
+  }
+  .quiz-q-title { font-weight: 700; margin-bottom: 7px; color: var(--text); font-size: 12.5px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    appearance: none;
+    text-align: left;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.7);
+    color: #e2e8f0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); }
+  .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #a7f3d0; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.22); border-color: #ef4444; color: #fecaca; }
+  .quiz-feedback { font-size: 11.5px; margin-top: 6px; color: var(--muted); }
+  .quiz-score-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO & LIVE TELEMETRY -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">Fold Crest Geometry</div>
+          <span class="panel-subtitle">Crest Point • Crest Line • Crest Plane</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Student Guide & Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="telemetry-grid">
+        <div class="metric-card amber">
+          <span class="metric-label">Crest Relief</span>
+          <span id="val-relief" class="metric-value">1.85 km</span>
+          <span id="sub-relief" class="metric-sub">Anticlinal Arch</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Plane Dip</span>
+          <span id="val-dip" class="metric-value">66°</span>
+          <span id="sub-dip" class="metric-sub">Inclined Crest</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Line Plunge</span>
+          <span id="val-plunge" class="metric-value">8.0°</span>
+          <span id="sub-plunge" class="metric-sub">Plunging Crest</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-card-head">
+          <span id="study-term-title" class="study-term"><span>0D → 1D → 2D Crest Hierarchy</span></span>
+          <button id="btn-clear-spotlight" class="icon-btn" type="button" style="height:20px;font-size:10px;display:none;">Show All</button>
+        </div>
+        <p id="study-term-def" class="study-def">Every folded stratum has a highest <strong>Crest Point</strong> (0D) in cross-section. Connecting crest points along one bed forms a <strong>Crest Line</strong> (1D), and connecting crest lines across stacked beds forms the <strong>Crest Plane</strong> (2D).</p>
+        <div id="study-term-math" class="study-math">Cross-section condition: ∂y/∂x = 0 and ∂²y/∂x² &lt; 0</div>
+        <p id="study-term-tip" class="study-tip"><strong>Study Tip:</strong> Click any of the 4 steps on the right to isolate it, or toggle <em>Compare Axial</em> to see why Crest ≠ Hinge on inclined folds.</p>
+      </div>
+
+      <div class="section-label"><span>Stratigraphic Order (Law of Superposition)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#5a874b"></span>Fold Crust (Topsoil)</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Sandstone (Key Bed)</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Deep Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: INTERACTIVE CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">Controls &amp; Study Steps</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Governing Fold Physics</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Crustal Shortening (Amplitude)</span>
+            <span id="lbl-amp" class="slider-val">2.10 km</span>
+          </div>
+          <input id="sl-amp" type="range" min="0.6" max="2.8" step="0.05" value="2.1">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Fold Inclination (Dip)</span>
+            <span id="lbl-dip" class="slider-val">66°</span>
+          </div>
+          <input id="sl-dip" type="range" min="50" max="90" step="1" value="66">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Crest Line Plunge</span>
+            <span id="lbl-plunge" class="slider-val">+8°</span>
+          </div>
+          <input id="sl-plunge" type="range" min="-16" max="16" step="1" value="8">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Fold Tightness</span>
+            <span id="lbl-tight" class="slider-val">62%</span>
+          </div>
+          <input id="sl-tight" type="range" min="0.3" max="1.0" step="0.02" value="0.62">
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Step-by-Step Crest Explorer</span></div>
+        <div id="hierarchy-desktop" class="hierarchy-list"></div>
+        <div class="action-strip">
+          <button id="btn-peel" class="icon-btn" type="button" title="Make Top Crust Translucent">Peel Crust</button>
+          <button id="btn-compare" class="icon-btn" type="button" title="Compare with Axial Surface (Hinge)">Compare Axial</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset Simulation">Reset</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.88" aria-label="Geological Time Scrubber">
+      <span id="lbl-time" class="time-readout">8.8 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Fold Crest Geometry</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">8.8 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Study Guide — Fold Crest Geometry</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">4 Core Concepts &amp; Experiments</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (4 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. TEXTBOOK METADATA FOR THE 4 CORE CREST ELEMENTS
+     ========================================================= */
+  const CREST_ELEMENTS = [
+    {
+      id: 'foldCrust',
+      step: '1',
+      name: 'Fold Crest (Folded Crust)',
+      short: 'Fold Crest',
+      dim: '3D Arch',
+      color: 'amber',
+      def: 'The uppermost arched crestal region of a folded sedimentary crust (anticline/antiform), elevated above the surrounding flanking limbs by horizontal tectonic shortening.',
+      math: 'Stratigraphic stack: Bedrock (oldest) → Topsoil/Crust (youngest)',
+      tip: 'Use "Peel Crust" or "Exploded" view to see how crustal compression arches every buried rock layer beneath the surface.'
+    },
+    {
+      id: 'crestPoint',
+      step: '2',
+      name: 'Crest Point',
+      short: 'Crest Point',
+      dim: '0D Point',
+      color: 'amber',
+      def: 'The single highest elevation point along a folded layer in a vertical cross-section profile—precisely where the bedding tangent is horizontal (zero slope).',
+      math: 'Exact condition: y = y_max(x),  ∂y/∂x = 0,  ∂²y/∂x² < 0',
+      tip: 'Look at the horizontal amber tangent bar on the front cutaway: it touches the Sandstone bed at its exact highest point.'
+    },
+    {
+      id: 'crestLine',
+      step: '3',
+      name: 'Crest Line',
+      short: 'Crest Line',
+      dim: '1D Line',
+      color: 'amber',
+      def: 'The continuous line connecting all Crest Points along the length of a single folded stratum. When the fold plunges, the Crest Line tilts smoothly along the trend.',
+      math: 'Locus: { (x_crest(z), y_max(z), z) } on one folded bed',
+      tip: 'Drag the "Crest Line Plunge" slider to see the 1D Crest Line tilt while each cross-section still retains a horizontal tangent.'
+    },
+    {
+      id: 'crestPlane',
+      step: '4',
+      name: 'Crest Plane (Crestal Surface)',
+      short: 'Crest Plane',
+      dim: '2D Surface',
+      color: 'amber',
+      def: 'The 2D surface connecting the Crest Lines of all successive folded strata vertically through the rock stack. It is vertical on upright symmetric folds and dips on inclined folds.',
+      math: 'Surface connecting Crest Lines across all layers (Bedrock → Crust)',
+      tip: 'Switch to "Exploded" view and toggle "Compare Axial" to see the Crest Plane slice cleanly through every layer’s crest!'
+    }
+  ];
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. How is a Crest Point defined on a folded sedimentary layer in cross-section?',
+      opts: [
+        'The point of maximum elevation where the local tangent to the bed is horizontal (∂y/∂x = 0)',
+        'Always the point of sharpest curvature, regardless of elevation',
+        'The lowest point in a synclinal trough',
+        'The midpoint of the steepest limb'
+      ],
+      ans: 0,
+      exp: 'A Crest Point is strictly an elevation-based geometric point: the highest point along a fold profile where the tangent is horizontal.'
+    },
+    {
+      q: '2. What geometric element is formed by connecting all Crest Points along a single folded bed?',
+      opts: [
+        'Axial Surface',
+        'Crest Plane',
+        'Crest Line',
+        'Inflection Line'
+      ],
+      ans: 2,
+      exp: 'Connecting 0D Crest Points along the length of a single stratum generates a 1D Crest Line.'
+    },
+    {
+      q: '3. What connects the Crest Lines of successive folded strata through the vertical stratigraphic stack?',
+      opts: [
+        'The Fold Limb',
+        'The Crest Plane (Crestal Surface)',
+        'The Bedding Tangent',
+        'The Plunge Vector'
+      ],
+      ans: 1,
+      exp: 'Stacking the 1D Crest Lines from Deep Bedrock up through Sandstone and Topsoil defines the 2D Crest Plane (Crestal Surface).'
+    },
+    {
+      q: '4. When you turn on "Compare Axial" and tilt Fold Inclination to 60°, what happens between the Crest Plane and the Axial Surface?',
+      opts: [
+        'They stay fused in the exact same position',
+        'The Crest Plane separates laterally from the Axial Surface toward the gentler limb',
+        'The Crest Plane becomes completely horizontal',
+        'The Crest Point drops below the limbs'
+      ],
+      ans: 1,
+      exp: 'Only on an upright symmetric fold (90° dip) do the Crest Plane (highest elevation) and Axial Surface (maximum curvature) coincide. On inclined folds, they separate.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    amplitude: 2.1,     // km (0.6 - 2.8)
+    axialDip: 66,       // degrees (50 - 90)
+    plungeDeg: 8,       // degrees (-16 to +16)
+    tightness: 0.62,    // 0.3 - 1.0
+    time: 0.88,         // 0 - 1 (maps to 0 - 10.0 Myr)
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',    // 'lab' | 'exploded' | 'studio'
+    peelCrust: false,
+    compareAxial: false,
+    showLabels: true,
+    spotlight: null,    // 'foldCrust' | 'crestPoint' | 'crestLine' | 'crestPlane' | null
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 10.0;
+  const BLOCK_W = 13.6;
+  const BLOCK_L = 15.2;
+  const KEY_BED_IDX = 3; // Sandstone top is the clear geological reference bed
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) {
+    state.showLabels = false;
+  }
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  // Consistent 3-Point Lighting Rig
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 60;
+  keyLight.shadow.camera.left = -16;
+  keyLight.shadow.camera.right = 16;
+  keyLight.shadow.camera.top = 16;
+  keyLight.shadow.camera.bottom = -16;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  // Subtle shadow-receiving dark studio plane underneath the 3D block
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -4.8;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const gridHelper = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  gridHelper.position.y = -4.78;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.45;
+  scene.add(gridHelper);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + TOUCH CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.35, 0),
+    theta: 0.56,
+    phi: 1.08,
+    radius: 24.0,
+    tTheta: 0.56,
+    tPhi: 1.08,
+    tRadius: 24.0,
+    minR: 11,
+    maxR: 46,
+    baseRadius: 24.0,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (24.0 + (1.1 - aspect) * 18.0) : 24.0;
+    camCtrl.baseRadius = Math.min(42, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX;
+      camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        const scale = camCtrl.prevPinch / Math.max(dist, 1);
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * scale));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist;
+      camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX;
+      const dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX;
+      camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) {
+        panTarget(dx * 0.02, dy * 0.02);
+      } else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.22, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. GOVERNING FOLD PHYSICS & EXACT CREST CALCULUS
+     ========================================================= */
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock', yBot: -3.85, yTop: -2.60, color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',    yBot: -2.60, yTop: -1.60, color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',        yBot: -1.60, yTop: -0.68, color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Sandstone',    yBot: -0.68, yTop:  0.28, color: 0xb8895a, color2: 0xc99b63, topColor: 0xd9b382 },
+    { name: 'Topsoil/Crust',yBot:  0.28, yTop:  0.94, color: 0x6b4f35, color2: 0x5c422c, topColor: 0x578449 }
+  ];
+
+  function easeFold(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  function hash2(x, z) {
+    const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  // Exact deformed elevation Y(x, z, y0)
+  // Models an inclined, plunging anticline where:
+  // - Axial surface dips at state.axialDip (50° - 90°)
+  // - Crest Line plunges smoothly along Z at state.plungeDeg (-16° to +16°)
+  // - Asymmetric inclined profile cleanly separates Crest Point (∂y/∂x = 0) from Hinge Point (max curvature) whenever dip < 90°!
+  function evalElevation(x, z, y0, explodeOffset) {
+    const progress = 0.08 + 0.92 * easeFold(state.time);
+    const tiltRad = (90 - state.axialDip) * Math.PI / 180;
+    const tanTilt = Math.tan(tiltRad);
+    const sinTilt = Math.sin(tiltRad);
+
+    // Axial shift with depth y0
+    const xAxial = (y0 - (-0.8)) * tanTilt;
+    const u = x - xAxial;
+
+    // Fold width controlled by Tightness
+    const sigma = 3.30 - state.tightness * 1.48;
+    const amp = state.amplitude * progress;
+
+    // Plunge slope along Z (gentle, physically realistic plunge)
+    const plungeTan = Math.tan(state.plungeDeg * Math.PI / 180);
+    const plungeShift = -z * plungeTan * 0.55 * progress;
+
+    // Primary sharp hinge arch + asymmetric backlimb bulge when inclined (separates Crest from Hinge)
+    const g1 = Math.exp(-(u * u) / (2 * sigma * sigma));
+    const beta = 0.62 * sinTilt;
+    const dShift = 1.45 * sigma;
+    const sig2 = 1.38 * sigma;
+    const g2 = Math.exp(-((u + dShift) * (u + dShift)) / (2 * sig2 * sig2));
+    const norm = 1.0 / (1.0 + 0.30 * beta);
+
+    // Apply plunge smoothly across the fold crest (tapers smoothly toward outer flanks so block base stays neat)
+    const foldArch = amp * norm * (g1 + beta * g2);
+    const plungeEnv = 0.35 + 0.65 * Math.exp(-(u * u) / (2 * (sigma * 1.8) * (sigma * 1.8)));
+
+    return y0 + foldArch + plungeShift * plungeEnv + (explodeOffset || 0);
+  }
+
+  // Solves exact Crest Point (max Y, ∂y/∂x = 0) and exact Hinge Point (max curvature) for a slice (z, y0)
+  function solveCrestAndHinge(z, y0, explodeOffset) {
+    const samples = 100;
+    const xMin = -BLOCK_W * 0.45;
+    const xMax = BLOCK_W * 0.45;
+    const dx = (xMax - xMin) / samples;
+
+    let bestY = -1e9, crestIdx = 50;
+    const ys = new Float32Array(samples + 1);
+    for (let i = 0; i <= samples; i++) {
+      const x = xMin + i * dx;
+      const y = evalElevation(x, z, y0, explodeOffset);
+      ys[i] = y;
+      if (y > bestY) { bestY = y; crestIdx = i; }
+    }
+
+    // Parabolic sub-sample refinement for exact Crest Point where ∂y/∂x = 0
+    let crestX = xMin + crestIdx * dx;
+    let crestY = bestY;
+    if (crestIdx > 0 && crestIdx < samples) {
+      const yL = ys[crestIdx - 1], yC = ys[crestIdx], yR = ys[crestIdx + 1];
+      const denom = (yL - 2 * yC + yR);
+      if (Math.abs(denom) > 1e-8) {
+        const delta = 0.5 * (yL - yR) / denom;
+        crestX = xMin + (crestIdx + delta) * dx;
+        crestY = evalElevation(crestX, z, y0, explodeOffset);
+      }
+    }
+
+    // Exact Hinge Point (max anticlinal curvature) for optional Axial Surface comparison
+    let bestK = -1e9, hingeX = crestX, hingeY = crestY;
+    for (let i = 1; i < samples; i++) {
+      const yp = (ys[i + 1] - ys[i - 1]) / (2 * dx);
+      const ypp = (ys[i + 1] - 2 * ys[i] + ys[i - 1]) / (dx * dx);
+      const k = -ypp / Math.pow(1 + yp * yp, 1.5);
+      if (k > bestK) {
+        bestK = k;
+        hingeX = xMin + i * dx;
+        hingeY = ys[i];
+      }
+    }
+
+    const flankY = evalElevation(xMax, z, y0, explodeOffset);
+    return { crestX, crestY, hingeX, hingeY, relief: Math.max(0, crestY - flankY) };
+  }
+
+  /* =========================================================
+     6. WATERTIGHT SOLID VOLUMETRIC 3D STRATA BUILDER
+     ========================================================= */
+  const NX = isCompactViewport() ? 38 : 54;
+  const NZ = isCompactViewport() ? 34 : 46;
+
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NX + 1) * (NZ + 1);
+    const botVerts = (NX + 1) * (NZ + 1);
+    const frontVerts = (NX + 1) * 2;
+    const backVerts = (NX + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTemp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    // Top surface (+Y)
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const a = offTop + iz * (NX + 1) + ix;
+        const b = a + 1;
+        const c = a + (NX + 1);
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let ix = 0; ix <= NX; ix++) {
+        const idx = offTop + iz * (NX + 1) + ix;
+        cTemp.copy(cTop);
+        if (layerIdx === 4) {
+          cTemp.setHex(0x4f7942).lerp(new THREE.Color(0x6b9b59), 0.32 + hash2(ix * 0.3, iz * 0.3) * 0.56);
+        } else {
+          cTemp.offsetHSL(0, 0, (hash2(ix * 0.7, iz * 0.7) - 0.5) * 0.07);
+        }
+        colors[idx * 3] = cTemp.r; colors[idx * 3 + 1] = cTemp.g; colors[idx * 3 + 2] = cTemp.b;
+      }
+    }
+
+    // Bottom surface (-Y)
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const a = offBot + iz * (NX + 1) + ix;
+        const b = a + 1;
+        const c = a + (NX + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTemp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTemp.r; colors[idx * 3 + 1] = cTemp.g; colors[idx * 3 + 2] = cTemp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.06;
+        cTemp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTemp.r; colors[tIdx * 3 + 1] = cTemp.g; colors[tIdx * 3 + 2] = cTemp.b;
+        cTemp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTemp.r; colors[bIdx * 3 + 1] = cTemp.g; colors[bIdx * 3 + 2] = cTemp.b;
+      }
+    }
+    buildWall(offFront, NX, false);
+    buildWall(offBack, NX, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: layerIdx === 4 ? 0.88 : 0.78,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+      transparent: layerIdx === 4,
+      opacity: 1.0
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) {
+    strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+  }
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfW = BLOCK_W * 0.5;
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      const pos = st.geo.attributes.position.array;
+      const expY = (s - 2) * 1.45 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let ix = 0; ix <= NX; ix++) {
+          const x = -halfW + (ix / NX) * BLOCK_W;
+          const yT = evalElevation(x, z, st.def.yTop, expY);
+          const yB = s === 0 ? (-4.05 + expY) : evalElevation(x, z, st.def.yBot, expY);
+
+          const iT = (offTop + iz * (NX + 1) + ix) * 3;
+          pos[iT] = x; pos[iT + 1] = yT; pos[iT + 2] = z;
+
+          const iB = (offBot + iz * (NX + 1) + ix) * 3;
+          pos[iB] = x; pos[iB + 1] = yB; pos[iB + 2] = z;
+
+          if (iz === NZ) {
+            const wT = (offFront + ix * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + ix * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (ix === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (ix === NX) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. STYLIZED SURFACE VEGETATION (InstancedMesh)
+     ========================================================= */
+  const TREE_COUNT = isCompactViewport() ? 30 : 48;
+  const treeSeeds = [];
+  for (let i = 0; i < TREE_COUNT; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const rx = side * (2.8 + hash2(i * 1.7, 3.1) * (BLOCK_W * 0.44 - 2.8));
+    const rz = (hash2(i * 2.9, 7.3) - 0.5) * (BLOCK_L - 1.5);
+    treeSeeds.push({ x: rx, z: rz, scale: 0.55 + hash2(i * 4.1, 1.9) * 0.62 });
+  }
+
+  const foliageGeo = new THREE.ConeGeometry(0.32, 0.85, 6);
+  foliageGeo.translate(0, 0.52, 0);
+  const treeMesh = new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0x3a5f32, roughness: 0.9 }), TREE_COUNT);
+  treeMesh.castShadow = true;
+  treeMesh.receiveShadow = true;
+
+  const trunkGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.28, 5);
+  trunkGeo.translate(0, 0.14, 0);
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.95 }), TREE_COUNT);
+
+  const treeGroup = new THREE.Group();
+  treeGroup.add(treeMesh, trunkMesh);
+  scene.add(treeGroup);
+
+  const dummyObj = new THREE.Object3D();
+  function updateTrees(explodeFactor) {
+    const show = !state.peelCrust && explodeFactor < 0.12;
+    treeGroup.visible = show;
+    if (!show) return;
+    const topY0 = STRATA_DEF[4].yTop;
+    const expY = (4 - 2) * 1.45 * explodeFactor;
+    for (let i = 0; i < TREE_COUNT; i++) {
+      const t = treeSeeds[i];
+      dummyObj.position.set(t.x, evalElevation(t.x, t.z, topY0, expY) - 0.04, t.z);
+      dummyObj.scale.setScalar(t.scale);
+      dummyObj.rotation.set(0, i * 1.3, 0);
+      dummyObj.updateMatrix();
+      treeMesh.setMatrixAt(i, dummyObj.matrix);
+      trunkMesh.setMatrixAt(i, dummyObj.matrix);
+    }
+    treeMesh.instanceMatrix.needsUpdate = true;
+    trunkMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /* =========================================================
+     8. CREST GEOMETRY VISUALS (IN-PLACE BUFFER UPDATES)
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+  const ANAT_NZ = 40;
+
+  function createTube(segments, radius, colorHex, emissiveInt) {
+    const radial = 6;
+    const pos = new Float32Array((segments + 1) * radial * 3);
+    const indices = [];
+    for (let i = 0; i < segments; i++) {
+      for (let r = 0; r < radial; r++) {
+        const rn = (r + 1) % radial;
+        const a = i * radial + r, b = i * radial + rn;
+        const c = (i + 1) * radial + r, d = (i + 1) * radial + rn;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(indices);
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: emissiveInt || 0.8,
+      roughness: 0.22,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.98
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    overlayGroup.add(mesh);
+    return { mesh, geo, mat, segments, radial, radius };
+  }
+
+  function updateTube(tube, pts) {
+    const pos = tube.geo.attributes.position.array;
+    const up = new THREE.Vector3(0, 1, 0);
+    const tang = new THREE.Vector3(), n1 = new THREE.Vector3(), n2 = new THREE.Vector3();
+    for (let i = 0; i <= tube.segments; i++) {
+      const p = pts[i];
+      const pPrev = pts[Math.max(0, i - 1)];
+      const pNext = pts[Math.min(tube.segments, i + 1)];
+      tang.subVectors(pNext, pPrev).normalize();
+      if (Math.abs(tang.dot(up)) > 0.95) n1.set(1, 0, 0);
+      else n1.crossVectors(tang, up).normalize();
+      n2.crossVectors(tang, n1).normalize();
+      for (let r = 0; r < tube.radial; r++) {
+        const ang = (r / tube.radial) * Math.PI * 2;
+        const c = Math.cos(ang) * tube.radius, s = Math.sin(ang) * tube.radius;
+        const idx = (i * tube.radial + r) * 3;
+        pos[idx]     = p.x + n1.x * c + n2.x * s;
+        pos[idx + 1] = p.y + n1.y * c + n2.y * s;
+        pos[idx + 2] = p.z + n1.z * c + n2.z * s;
+      }
+    }
+    tube.geo.attributes.position.needsUpdate = true;
+    tube.geo.computeVertexNormals();
+  }
+
+  function createPlaneSurface(nzSegs, nySegs, colorHex) {
+    const pos = new Float32Array((nzSegs + 1) * (nySegs + 1) * 3);
+    const indices = [];
+    for (let iz = 0; iz < nzSegs; iz++) {
+      for (let iy = 0; iy < nySegs; iy++) {
+        const a = iz * (nySegs + 1) + iy, b = a + 1;
+        const c = a + (nySegs + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(indices);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.30,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.18,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    overlayGroup.add(mesh);
+
+    const bPos = new Float32Array((nzSegs * 2 + nySegs * 2 + 1) * 3);
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const bMat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.88 });
+    const border = new THREE.Line(bGeo, bMat);
+    overlayGroup.add(border);
+
+    return { mesh, geo, mat, border, bGeo, bMat, nzSegs, nySegs };
+  }
+
+  // 1. Fold Crest (Arch Highlight Ribbon draped softly across the crestal region)
+  const crestArchGeo = new THREE.BufferGeometry();
+  const ARCH_NX = 14;
+  const archPos = new Float32Array((ANAT_NZ + 1) * (ARCH_NX + 1) * 3);
+  const archIdx = [];
+  for (let iz = 0; iz < ANAT_NZ; iz++) {
+    for (let ix = 0; ix < ARCH_NX; ix++) {
+      const a = iz * (ARCH_NX + 1) + ix, b = a + 1;
+      const c = a + (ARCH_NX + 1), d = c + 1;
+      archIdx.push(a, c, b, b, c, d);
+    }
+  }
+  crestArchGeo.setAttribute('position', new THREE.BufferAttribute(archPos, 3));
+  crestArchGeo.setIndex(archIdx);
+  const crestArchMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.32,
+    transparent: true,
+    opacity: 0.20,
+    roughness: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const crestArchMesh = new THREE.Mesh(crestArchGeo, crestArchMat);
+  overlayGroup.add(crestArchMesh);
+
+  // 2. Primary Crest Line (1D glowing amber tube on top/key bed) + 4 Sub-layer Crest Lines (shown clearly in Exploded / Peel)
+  const mainCrestLine = createTube(ANAT_NZ, 0.105, 0xf59e0b, 0.92);
+  const subCrestLines = [0, 1, 2, 3].map(() => createTube(ANAT_NZ, 0.055, 0xfbbf24, 0.65));
+
+  // 3. Primary Crest Point (0D glowing sphere + pulsing halo + horizontal tangent bar ∂y/∂x = 0)
+  const crestPointGrp = new THREE.Group();
+  const cpCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.3,
+    roughness: 0.18
+  });
+  const cpCore = new THREE.Mesh(new THREE.SphereGeometry(0.27, 20, 20), cpCoreMat);
+  const cpRingMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+  const cpRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.52, 28), cpRingMat);
+  cpRing.rotation.x = -Math.PI / 2;
+  crestPointGrp.add(cpCore, cpRing);
+  overlayGroup.add(crestPointGrp);
+
+  // Horizontal Tangent Bar at Crest Point (proves ∂y/∂x = 0!)
+  const tangentGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-2.1, 0, 0),
+    new THREE.Vector3(2.1, 0, 0)
+  ]);
+  const tangentMat = new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.95 });
+  const tangentLine = new THREE.Line(tangentGeo, tangentMat);
+  overlayGroup.add(tangentLine);
+
+  // Stacked Layer Crest Points along the front cutaway (so students see Crest Plane connecting every bed's Crest Point!)
+  const stackCrestDots = STRATA_DEF.map((_, idx) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(idx === KEY_BED_IDX ? 0.16 : 0.13, 14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.95 })
+    );
+    overlayGroup.add(m);
+    return m;
+  });
+
+  // 4. Crest Plane (2D amber glass surface connecting Crest Lines across all 5 strata)
+  const crestPlane = createPlaneSurface(ANAT_NZ, 6, 0xf59e0b);
+
+  // Optional Comparison: Cyan Axial Surface + Hinge Line (hidden until user clicks "Compare Axial")
+  const axialPlaneCompare = createPlaneSurface(ANAT_NZ, 6, 0x38bdf8);
+  const hingeLineCompare = createTube(ANAT_NZ, 0.08, 0x38bdf8, 0.85);
+
+  /* =========================================================
+     9. SLEEK TECTONIC COMPRESSION STREAMLINES (NO CLUNKY ARROWS)
+     ========================================================= */
+  const STREAM_COUNT = 140;
+  const streamPos = new Float32Array(STREAM_COUNT * 3);
+  const streamCol = new Float32Array(STREAM_COUNT * 3);
+  const streamMeta = [];
+
+  for (let i = 0; i < STREAM_COUNT; i++) {
+    streamMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      phase: hash2(i * 1.13, 5.7),
+      zOff: (hash2(i * 3.7, 2.1) - 0.5) * (BLOCK_L * 0.82),
+      yOff: -1.8 + hash2(i * 5.3, 8.9) * 2.1,
+      speed: 0.22 + hash2(i * 2.3, 4.4) * 0.18
+    });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xbae6fd), hash2(i, 9.1) * 0.45);
+    streamCol[i * 3] = c.r; streamCol[i * 3 + 1] = c.g; streamCol[i * 3 + 2] = c.b;
+  }
+
+  const streamGeo = new THREE.BufferGeometry();
+  streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPos, 3));
+  streamGeo.setAttribute('color', new THREE.BufferAttribute(streamCol, 3));
+  const stressParticles = new THREE.Points(streamGeo, new THREE.PointsMaterial({
+    size: 0.21, vertexColors: true, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  scene.add(stressParticles);
+
+  function createChevronTrack(sideSign) {
+    const grp = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.40, side: THREE.DoubleSide, depthWrite: false });
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.32); shape.lineTo(0.40, 0); shape.lineTo(0, -0.32);
+    shape.lineTo(0.14, -0.32); shape.lineTo(0.54, 0); shape.lineTo(0.14, 0.32);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const chevrons = [];
+    for (let lane = -1; lane <= 1; lane++) {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(geo, mat);
+        if (sideSign > 0) m.rotation.y = Math.PI;
+        m.userData = { sideSign, lane, k };
+        grp.add(m);
+        chevrons.push(m);
+      }
+    }
+    scene.add(grp);
+    return { grp, chevrons };
+  }
+  const leftChevs = createChevronTrack(-1);
+  const rightChevs = createChevronTrack(1);
+
+  function updateStressVisuals(elapsedSec) {
+    const show = state.viewMode !== 'studio';
+    stressParticles.visible = show;
+    leftChevs.grp.visible = show;
+    rightChevs.grp.visible = show;
+    if (!show) return;
+    const halfW = BLOCK_W * 0.5;
+    for (let i = 0; i < STREAM_COUNT; i++) {
+      const m = streamMeta[i];
+      const u = (m.phase + elapsedSec * m.speed) % 1;
+      streamPos[i * 3] = m.side * (halfW + 3.2 * (1 - u) + 0.35);
+      streamPos[i * 3 + 1] = m.yOff + Math.sin(u * Math.PI) * 0.14;
+      streamPos[i * 3 + 2] = m.zOff;
+    }
+    streamGeo.attributes.position.needsUpdate = true;
+
+    const all = leftChevs.chevrons.concat(rightChevs.chevrons);
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      const { sideSign, lane, k } = c.userData;
+      const prog = (elapsedSec * 0.44 + k / 3) % 1;
+      c.position.set(sideSign * (halfW + 3.0 * (1 - prog) + 0.55), -0.95, lane * 4.1);
+      c.scale.setScalar(0.84 + Math.sin(prog * Math.PI) * 0.24);
+    }
+  }
+
+  /* =========================================================
+     10. CREST GEOMETRY UPDATE, TELEMETRY & 3D LABELS
+     ========================================================= */
+  const labelAnchors = {};
+  const labelDoms = {};
+
+  CREST_ELEMENTS.forEach((elDef) => {
+    labelAnchors[elDef.id] = new THREE.Vector3();
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'geo-label amber';
+    btn.innerHTML = '<span class="dot"></span><span>' + elDef.short + '</span><span class="dim-tag">' + elDef.dim + '</span>';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSpotlight(state.spotlight === elDef.id ? null : elDef.id);
+    });
+    labelsLayer.appendChild(btn);
+    labelDoms[elDef.id] = btn;
+  });
+
+  // Optional Axial Surface comparison label
+  labelAnchors.axialCompare = new THREE.Vector3();
+  const axialLabelDom = document.createElement('button');
+  axialLabelDom.type = 'button';
+  axialLabelDom.className = 'geo-label cyan-spot';
+  axialLabelDom.innerHTML = '<span class="dot"></span><span>Axial Surface (Hinge Ref)</span>';
+  axialLabelDom.addEventListener('click', (e) => { e.stopPropagation(); });
+  labelsLayer.appendChild(axialLabelDom);
+  labelDoms.axialCompare = axialLabelDom;
+
+  const mainCrestPts = Array.from({ length: ANAT_NZ + 1 }, () => new THREE.Vector3());
+  const hingePts     = Array.from({ length: ANAT_NZ + 1 }, () => new THREE.Vector3());
+  const subCrestPts  = [0, 1, 2, 3].map(() => Array.from({ length: ANAT_NZ + 1 }, () => new THREE.Vector3()));
+
+  const telemetry = {
+    reliefKm: 1.85,
+    planeDipDeg: 66,
+    plungeDeg: 8.0
+  };
+
+  function updateCrestGeometryAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    const useKeyBed = state.peelCrust || explodeFactor > 0.12;
+    const refLayerIdx = useKeyBed ? KEY_BED_IDX : 4;
+    const refY0 = STRATA_DEF[refLayerIdx].yTop;
+    const refExpY = (refLayerIdx - 2) * 1.45 * explodeFactor;
+    const botExpY = (0 - 2) * 1.45 * explodeFactor;
+
+    const topSlices = [];
+    const botSlices = [];
+    let reliefSum = 0;
+
+    for (let iz = 0; iz <= ANAT_NZ; iz++) {
+      const z = -halfL + (iz / ANAT_NZ) * BLOCK_L;
+      const slTop = solveCrestAndHinge(z, refY0, refExpY);
+      const slBot = solveCrestAndHinge(z, STRATA_DEF[0].yTop, botExpY);
+      topSlices.push({ z, ...slTop });
+      botSlices.push({ z, ...slBot });
+
+      mainCrestPts[iz].set(slTop.crestX, slTop.crestY + 0.08, z);
+      hingePts[iz].set(slTop.hingeX, slTop.hingeY + 0.08, z);
+      reliefSum += slTop.relief;
+    }
+
+    updateTube(mainCrestLine, mainCrestPts);
+    updateTube(hingeLineCompare, hingePts);
+
+    // Sub-layer crest lines (clearly show each stratum has its own Crest Line in Exploded / Peel view!)
+    const showSubs = explodeFactor > 0.08 || state.peelCrust || state.spotlight === 'crestPlane';
+    for (let l = 0; l < 4; l++) {
+      subCrestLines[l].mesh.visible = showSubs && !(useKeyBed && l === KEY_BED_IDX);
+      if (subCrestLines[l].mesh.visible) {
+        const y0 = STRATA_DEF[l].yTop;
+        const expY = (l - 2) * 1.45 * explodeFactor;
+        for (let iz = 0; iz <= ANAT_NZ; iz++) {
+          const z = -halfL + (iz / ANAT_NZ) * BLOCK_L;
+          const sl = solveCrestAndHinge(z, y0, expY);
+          subCrestPts[l][iz].set(sl.crestX, sl.crestY + 0.06, z);
+        }
+        updateTube(subCrestLines[l], subCrestPts[l]);
+      }
+    }
+
+    // Update Draped Fold Crest Arch Ribbon (±1.65 units around Crest Line)
+    const aPos = crestArchGeo.attributes.position.array;
+    const archHalfW = 2.0 - state.tightness * 0.55;
+    for (let iz = 0; iz <= ANAT_NZ; iz++) {
+      const sl = topSlices[iz];
+      for (let ix = 0; ix <= ARCH_NX; ix++) {
+        const x = sl.crestX + ((ix / ARCH_NX) * 2 - 1) * archHalfW;
+        const y = evalElevation(x, sl.z, refY0, refExpY) + 0.045;
+        const idx = (iz * (ARCH_NX + 1) + ix) * 3;
+        aPos[idx] = x; aPos[idx + 1] = y; aPos[idx + 2] = sl.z;
+      }
+    }
+    crestArchGeo.attributes.position.needsUpdate = true;
+    crestArchGeo.computeVertexNormals();
+
+    // Update Crest Plane & Optional Axial Surface Plane directly from solved top & bottom stratum lines!
+    function updateSolvedPlane(planeObj, isCrest) {
+      const pos = planeObj.geo.attributes.position.array;
+      const bPos = planeObj.bGeo.attributes.position.array;
+      const topExtra = 1.85;
+
+      for (let iz = 0; iz <= ANAT_NZ; iz++) {
+        const t = topSlices[iz];
+        const b = botSlices[iz];
+        const xT = isCrest ? t.crestX : t.hingeX;
+        const yT = isCrest ? t.crestY : t.hingeY;
+        const xB = isCrest ? b.crestX : b.hingeX;
+        const yB = isCrest ? b.crestY : b.hingeY;
+
+        const dy = Math.max(0.01, yT - yB);
+        const slopeX = (xT - xB) / dy;
+
+        const yStart = -4.05 + botExpY;
+        const yEnd = yT + topExtra;
+
+        for (let iy = 0; iy <= planeObj.nySegs; iy++) {
+          const fy = iy / planeObj.nySegs;
+          const y = yStart + fy * (yEnd - yStart);
+          const x = xT + (y - yT) * slopeX;
+          const idx = (iz * (planeObj.nySegs + 1) + iy) * 3;
+          pos[idx] = x; pos[idx + 1] = y; pos[idx + 2] = t.z;
+        }
+      }
+      planeObj.geo.attributes.position.needsUpdate = true;
+      planeObj.geo.computeVertexNormals();
+
+      let bi = 0;
+      const setB = (iz, iy) => {
+        const idx = (iz * (planeObj.nySegs + 1) + iy) * 3;
+        bPos[bi++] = pos[idx]; bPos[bi++] = pos[idx + 1]; bPos[bi++] = pos[idx + 2];
+      };
+      for (let iz = 0; iz <= ANAT_NZ; iz++) setB(iz, planeObj.nySegs);
+      for (let iy = planeObj.nySegs - 1; iy >= 0; iy--) setB(ANAT_NZ, iy);
+      for (let iz = ANAT_NZ - 1; iz >= 0; iz--) setB(iz, 0);
+      for (let iy = 1; iy <= planeObj.nySegs; iy++) setB(0, iy);
+      planeObj.bGeo.attributes.position.needsUpdate = true;
+    }
+
+    updateSolvedPlane(crestPlane, true);
+    updateSolvedPlane(axialPlaneCompare, false);
+
+    // Update Primary Crest Point + Horizontal Tangent Bar on front cutaway (+Z)
+    const frontSl = topSlices[ANAT_NZ];
+    crestPointGrp.position.set(frontSl.crestX, frontSl.crestY + 0.14, halfL);
+    tangentLine.position.set(frontSl.crestX, frontSl.crestY + 0.14, halfL + 0.05);
+
+    // Update Stacked Front Cutaway Crest Point Dots on every stratum
+    for (let s = 0; s < STRATA_DEF.length; s++) {
+      const expY = (s - 2) * 1.45 * explodeFactor;
+      const sl = solveCrestAndHinge(halfL, STRATA_DEF[s].yTop, expY);
+      stackCrestDots[s].position.set(sl.crestX, sl.crestY + 0.06, halfL + 0.04);
+      stackCrestDots[s].visible = s !== refLayerIdx;
+    }
+
+    // Update 3D Label Anchors (well separated & clean)
+    const midSl = topSlices[Math.floor(ANAT_NZ * 0.48)];
+    const backSl = topSlices[Math.floor(ANAT_NZ * 0.22)];
+    labelAnchors.foldCrust.set(midSl.crestX - 2.35, midSl.crestY + 0.45, midSl.z + 1.2);
+    labelAnchors.crestPoint.set(frontSl.crestX, frontSl.crestY + 0.85, halfL);
+    labelAnchors.crestLine.set(midSl.crestX + 0.35, midSl.crestY + 0.52, midSl.z + 1.8);
+    labelAnchors.crestPlane.set(backSl.crestX - 0.15, backSl.crestY + 2.05, backSl.z);
+    labelAnchors.axialCompare.set(backSl.hingeX + 0.9, backSl.hingeY + 2.05, backSl.z + 2.2);
+
+    // Compute Real Telemetry from Geometry
+    telemetry.reliefKm = +(reliefSum / (ANAT_NZ + 1)).toFixed(2);
+
+    // Exact Crest Plane Dip computed from top & bottom stratum crest points at mid-block
+    const midTop = topSlices[Math.floor(ANAT_NZ * 0.5)];
+    const midBot = botSlices[Math.floor(ANAT_NZ * 0.5)];
+    const dxPlane = Math.abs(midTop.crestX - midBot.crestX);
+    const dyPlane = Math.max(0.01, midTop.crestY - midBot.crestY);
+    telemetry.planeDipDeg = Math.round(Math.atan2(dyPlane, dxPlane) * 180 / Math.PI);
+
+    // Exact Crest Line Plunge computed along Z
+    const pStart = mainCrestPts[2];
+    const pEnd = mainCrestPts[ANAT_NZ - 2];
+    const dzLen = Math.hypot(pEnd.x - pStart.x, pEnd.z - pStart.z);
+    const dyPlunge = Math.abs(pEnd.y - pStart.y);
+    telemetry.plungeDeg = +(Math.atan2(dyPlunge, Math.max(0.01, dzLen)) * 180 / Math.PI).toFixed(1);
+
+    updateTelemetryDOM();
+    applyVisualVisibility();
+  }
+
+  function applyVisualVisibility() {
+    const isStudio = state.viewMode === 'studio';
+    const sp = state.spotlight;
+
+    const topStratum = strataMeshes[4];
+    if (state.peelCrust) {
+      topStratum.mat.opacity = 0.14;
+      topStratum.mat.depthWrite = false;
+    } else if (sp === 'crestPlane') {
+      topStratum.mat.opacity = 0.42;
+      topStratum.mat.depthWrite = true;
+    } else {
+      topStratum.mat.opacity = 1.0;
+      topStratum.mat.depthWrite = true;
+    }
+
+    const op = (id, baseOp, hiOp) => {
+      if (isStudio && !sp) return baseOp * 0.35;
+      if (!sp) return baseOp;
+      return sp === id ? hiOp : baseOp * 0.16;
+    };
+
+    crestArchMat.opacity = op('foldCrust', 0.18, 0.48);
+    mainCrestLine.mat.opacity = op('crestLine', 0.96, 1.0);
+    crestPlane.mat.opacity = op('crestPlane', 0.28, 0.50);
+    crestPlane.bMat.opacity = op('crestPlane', 0.88, 1.0);
+
+    const cpOp = op('crestPoint', 1.0, 1.0);
+    crestPointGrp.scale.setScalar(sp === 'crestPoint' ? 1.32 : 1.0);
+    cpCoreMat.opacity = cpOp;
+    cpCoreMat.transparent = cpOp < 0.99;
+    cpRingMat.opacity = cpOp * 0.82;
+    tangentMat.opacity = op('crestPoint', 0.90, 1.0);
+
+    // Optional Axial Surface comparison visibility
+    axialPlaneCompare.mesh.visible = state.compareAxial;
+    axialPlaneCompare.border.visible = state.compareAxial;
+    hingeLineCompare.mesh.visible = state.compareAxial;
+
+    CREST_ELEMENTS.forEach((el) => {
+      labelDoms[el.id].classList.toggle('spotlight', sp === el.id);
+      labelDoms[el.id].classList.toggle('dimmed', !!sp && sp !== el.id);
+    });
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    labelsLayer.style.display = state.showLabels ? 'block' : 'none';
+    if (!state.showLabels) return;
+    const w = appRoot.clientWidth;
+    const h = appRoot.clientHeight;
+    const keys = CREST_ELEMENTS.map((e) => e.id);
+    if (state.compareAxial) keys.push('axialCompare');
+    else labelDoms.axialCompare.style.display = 'none';
+
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const el = labelDoms[k];
+      projVec.copy(labelAnchors[k]).project(camera);
+      if (projVec.z > 1) { el.style.display = 'none'; continue; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { el.style.display = 'none'; continue; }
+      el.style.display = 'inline-flex';
+      el.style.left = x.toFixed(1) + 'px';
+      el.style.top = y.toFixed(1) + 'px';
+    }
+  }
+
+  /* =========================================================
+     11. UI WIRING, TELEMETRY, HIERARCHY EXPLORER & DRAWER
+     ========================================================= */
+  function updateTelemetryDOM() {
+    const rTxt = telemetry.reliefKm.toFixed(2) + ' km';
+    const rSub = telemetry.reliefKm > 1.8 ? 'High Relief Arch' : 'Moderate Arch';
+    const dTxt = telemetry.planeDipDeg + '°';
+    const dSub = telemetry.planeDipDeg >= 89 ? 'Upright (Vertical)' : 'Inclined Crest';
+    const pTxt = telemetry.plungeDeg.toFixed(1) + '°';
+    const pSub = telemetry.plungeDeg < 0.5 ? 'Horizontal Crest' : (state.plungeDeg > 0 ? 'Plunges Forward' : 'Plunges Back');
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-relief', rTxt); set('sub-relief', rSub);
+    set('val-dip', dTxt);    set('sub-dip', dSub);
+    set('val-plunge', pTxt); set('sub-plunge', pSub);
+
+    set('m-val-relief', rTxt); set('m-sub-relief', rSub);
+    set('m-val-dip', dTxt);    set('m-sub-dip', dSub);
+    set('m-val-plunge', pTxt); set('m-sub-plunge', pSub);
+  }
+
+  function buildHierarchyList(container) {
+    container.innerHTML = '';
+    CREST_ELEMENTS.forEach((el) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hier-btn' + (state.spotlight === el.id ? ' selected' : '');
+      btn.dataset.termId = el.id;
+      btn.innerHTML =
+        '<span class="hier-left"><span class="hier-dot"></span><span>' + el.step + '. ' + el.short + '</span></span>' +
+        '<span class="hier-dim">' + el.dim + '</span>';
+      btn.addEventListener('click', () => setSpotlight(state.spotlight === el.id ? null : el.id));
+      container.appendChild(btn);
+    });
+  }
+  buildHierarchyList(document.getElementById('hierarchy-desktop'));
+
+  function setSpotlight(termId) {
+    state.spotlight = termId;
+    document.querySelectorAll('.hier-btn').forEach((b) => {
+      b.classList.toggle('selected', b.dataset.termId === termId);
+    });
+
+    const el = CREST_ELEMENTS.find((t) => t.id === termId);
+    const titleEl = document.getElementById('study-term-title');
+    const defEl = document.getElementById('study-term-def');
+    const mathEl = document.getElementById('study-term-math');
+    const tipEl = document.getElementById('study-term-tip');
+    const clrBtn = document.getElementById('btn-clear-spotlight');
+
+    if (el) {
+      titleEl.innerHTML = '<span>' + el.name + '</span><span class="dim-badge">' + el.dim + '</span>';
+      defEl.textContent = el.def;
+      mathEl.textContent = el.math;
+      tipEl.innerHTML = '<strong>Study Tip:</strong> ' + el.tip;
+      clrBtn.style.display = 'inline-flex';
+      // Gently orient camera for the selected concept
+      if (el.id === 'crestPoint') { camCtrl.tTheta = 0.06; camCtrl.tPhi = 1.22; }
+      else if (el.id === 'crestLine') { camCtrl.tTheta = 0.92; camCtrl.tPhi = 0.88; }
+      else if (el.id === 'crestPlane') { camCtrl.tTheta = 0.44; camCtrl.tPhi = 1.06; }
+      else if (el.id === 'foldCrust') { camCtrl.tTheta = 0.62; camCtrl.tPhi = 1.04; }
+    } else {
+      titleEl.innerHTML = '<span>0D → 1D → 2D Crest Hierarchy</span>';
+      defEl.innerHTML = 'Every folded stratum has a highest <strong>Crest Point</strong> (0D) in cross-section. Connecting crest points along one bed forms a <strong>Crest Line</strong> (1D), and connecting crest lines across stacked beds forms the <strong>Crest Plane</strong> (2D).';
+      mathEl.textContent = 'Cross-section condition: ∂y/∂x = 0 and ∂²y/∂x² < 0';
+      tipEl.innerHTML = '<strong>Study Tip:</strong> Click any of the 4 steps on the right to isolate it, or toggle <em>Compare Axial</em> to see why Crest ≠ Hinge on inclined folds.';
+      clrBtn.style.display = 'none';
+    }
+
+    state.dirty = true;
+    if (state.mobileDrawer === 'info') renderMobileDrawer();
+    applyVisualVisibility();
+  }
+  document.getElementById('btn-clear-spotlight').addEventListener('click', () => setSpotlight(null));
+
+  // Sliders
+  const slAmp = document.getElementById('sl-amp');
+  const slDip = document.getElementById('sl-dip');
+  const slPlunge = document.getElementById('sl-plunge');
+  const slTight = document.getElementById('sl-tight');
+  const slTime = document.getElementById('sl-time');
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-dip').textContent = state.axialDip + '°';
+    document.getElementById('lbl-plunge').textContent = (state.plungeDeg > 0 ? '+' : '') + state.plungeDeg + '°';
+    document.getElementById('lbl-tight').textContent = Math.round(state.tightness * 100) + '%';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slAmp.value = state.amplitude;
+    slDip.value = state.axialDip;
+    slPlunge.value = state.plungeDeg;
+    slTight.value = state.tightness;
+    slTime.value = state.time;
+  }
+
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); state.dirty = true; syncSliderReadouts(); });
+  slDip.addEventListener('input', (e) => { state.axialDip = parseInt(e.target.value, 10); state.dirty = true; syncSliderReadouts(); });
+  slPlunge.addEventListener('input', (e) => { state.plungeDeg = parseInt(e.target.value, 10); state.dirty = true; syncSliderReadouts(); });
+  slTight.addEventListener('input', (e) => { state.tightness = parseFloat(e.target.value); state.dirty = true; syncSliderReadouts(); });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlayButtons(); state.dirty = true; syncSliderReadouts(); });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+    applyVisualVisibility();
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+  const btnPeel = document.getElementById('btn-peel');
+  const btnCompare = document.getElementById('btn-compare');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.998) state.time = 0;
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    state.amplitude = 2.1;
+    state.axialDip = 66;
+    state.plungeDeg = 8;
+    state.tightness = 0.62;
+    state.time = 0.88;
+    state.peelCrust = false;
+    state.compareAxial = false;
+    state.spotlight = null;
+    camCtrl.tTheta = 0.56; camCtrl.tPhi = 1.08; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.35, 0); camCtrl.userZoomed = false;
+    btnPeel.classList.remove('amber-active');
+    btnCompare.classList.remove('active');
+    setViewMode('lab');
+    setSpotlight(null);
+    syncSliderReadouts();
+    state.dirty = true;
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  btnPeel.addEventListener('click', () => {
+    state.peelCrust = !state.peelCrust;
+    btnPeel.classList.toggle('amber-active', state.peelCrust);
+    state.dirty = true;
+    applyVisualVisibility();
+  });
+
+  btnCompare.addEventListener('click', () => {
+    state.compareAxial = !state.compareAxial;
+    btnCompare.classList.toggle('active', state.compareAxial);
+    applyVisualVisibility();
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  // Collapsible & Draggable Desktop Panels
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     12. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Live Telemetry & Study Card';
+      const el = CREST_ELEMENTS.find((t) => t.id === state.spotlight);
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card amber"><span class="metric-label">Crest Relief</span><span id="m-val-relief" class="metric-value">' + telemetry.reliefKm.toFixed(2) + ' km</span><span id="m-sub-relief" class="metric-sub">Anticlinal Arch</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Plane Dip</span><span id="m-val-dip" class="metric-value">' + telemetry.planeDipDeg + '°</span><span id="m-sub-dip" class="metric-sub">' + (telemetry.planeDipDeg >= 89 ? 'Upright' : 'Inclined') + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Line Plunge</span><span id="m-val-plunge" class="metric-value">' + telemetry.plungeDeg.toFixed(1) + '°</span><span id="m-sub-plunge" class="metric-sub">Crest Trend</span></div>' +
+        '</div>' +
+        '<div class="study-card">' +
+          '<div class="study-card-head"><span class="study-term">' + (el ? el.name : '0D → 1D → 2D Crest Hierarchy') + '</span>' +
+          (el ? '<button id="m-clear-spot" class="m-btn" type="button">Show All</button>' : '') + '</div>' +
+          '<p class="study-def">' + (el ? el.def : 'Open Controls to step through Fold Crest, Crest Point (0D), Crest Line (1D), and Crest Plane (2D).') + '</p>' +
+          '<div class="study-math">' + (el ? el.math : 'Cross-section condition: ∂y/∂x = 0 and ∂²y/∂x² < 0') + '</div>' +
+        '</div>';
+      const clr = document.getElementById('m-clear-spot');
+      if (clr) clr.addEventListener('click', () => setSpotlight(null));
+    } else {
+      drawerTitle.textContent = 'Controls & 4-Step Crest Explorer';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-m-mode="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-m-mode="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-m-mode="studio" type="button">Studio</button>' +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Crustal Shortening</span><span id="m-v-amp" class="slider-val">' + state.amplitude.toFixed(2) + ' km</span></div><input id="m-sl-amp" type="range" min="0.6" max="2.8" step="0.05" value="' + state.amplitude + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Fold Inclination (Dip)</span><span id="m-v-dip" class="slider-val">' + state.axialDip + '°</span></div><input id="m-sl-dip" type="range" min="50" max="90" step="1" value="' + state.axialDip + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Crest Line Plunge</span><span id="m-v-pl" class="slider-val">' + state.plungeDeg + '°</span></div><input id="m-sl-pl" type="range" min="-16" max="16" step="1" value="' + state.plungeDeg + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Fold Tightness</span><span id="m-v-ti" class="slider-val">' + Math.round(state.tightness * 100) + '%</span></div><input id="m-sl-ti" type="range" min="0.3" max="1.0" step="0.02" value="' + state.tightness + '"></div>' +
+        '</div>' +
+        '<div class="ctrl-section"><div class="section-label"><span>Step-by-Step Crest Explorer</span></div><div id="m-hier" class="hierarchy-list"></div>' +
+          '<div class="action-strip"><button id="m-peel" class="m-btn ' + (state.peelCrust ? 'active' : '') + '" type="button">Peel Crust</button><button id="m-cmp" class="m-btn ' + (state.compareAxial ? 'active' : '') + '" type="button">Compare Axial</button></div>' +
+        '</div>';
+
+      drawerBody.querySelectorAll('[data-m-mode]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mMode); renderMobileDrawer(); }));
+      document.getElementById('m-sl-amp').addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); document.getElementById('m-v-amp').textContent = state.amplitude.toFixed(2) + ' km'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-dip').addEventListener('input', (e) => { state.axialDip = parseInt(e.target.value, 10); document.getElementById('m-v-dip').textContent = state.axialDip + '°'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-pl').addEventListener('input', (e) => { state.plungeDeg = parseInt(e.target.value, 10); document.getElementById('m-v-pl').textContent = state.plungeDeg + '°'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-ti').addEventListener('input', (e) => { state.tightness = parseFloat(e.target.value); document.getElementById('m-v-ti').textContent = Math.round(state.tightness * 100) + '%'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-peel').addEventListener('click', () => { state.peelCrust = !state.peelCrust; btnPeel.classList.toggle('amber-active', state.peelCrust); state.dirty = true; applyVisualVisibility(); renderMobileDrawer(); });
+      document.getElementById('m-cmp').addEventListener('click', () => { state.compareAxial = !state.compareAxial; btnCompare.classList.toggle('active', state.compareAxial); applyVisualVisibility(); renderMobileDrawer(); });
+      buildHierarchyList(document.getElementById('m-hier'));
+    }
+  }
+
+  /* =========================================================
+     13. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let cards = '';
+      CREST_ELEMENTS.forEach((el) => {
+        cards += '<div class="guide-item"><h4><span>' + el.step + '. ' + el.name + '</span><span class="dim-badge">' + el.dim + '</span></h4><p>' + el.def + '</p></div>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;">This lab builds crest geometry systematically from <strong>0D → 1D → 2D → 3D</strong> on a five-layer folded crustal block (Law of Superposition: Deep Bedrock → Limestone → Shale → Sandstone → Topsoil).</p>' +
+        '<div class="guide-grid">' + cards + '</div>' +
+        '<div class="exp-box"><h4>3 Guided Study Experiments</h4><ul>' +
+          '<li><strong>1. Verify the Horizontal Tangent:</strong> Click <em>2. Crest Point</em>. Observe how the golden horizontal tangent bar touches the exact top of the front Sandstone cross-section where slope <code>∂y/∂x = 0</code>.</li>' +
+          '<li><strong>2. Stack Crest Lines into the Crest Plane:</strong> Switch to <em>Exploded</em> view and click <em>4. Crest Plane</em>. Watch how the translucent amber Crest Plane passes directly through the Crest Line and front Crest Point of every single stratum.</li>' +
+          '<li><strong>3. Crest Plane vs. Axial Surface (Exam Essential):</strong> Turn on <em>Compare Axial</em>, then drag <em>Fold Inclination (Dip)</em> from <code>90°</code> down to <code>54°</code>. At <code>90°</code> (upright fold), the amber Crest Plane and cyan Axial Surface coincide; below <code>90°</code>, they visibly separate!</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     14. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.dirty = true;
+      slTime.value = state.time;
+      const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+      document.getElementById('lbl-time').textContent = myr;
+      document.getElementById('m-lbl-time').textContent = myr;
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      updateStrataGeometry(explodeSmooth);
+      updateTrees(explodeSmooth);
+      updateCrestGeometryAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    cpRing.scale.setScalar(1.0 + Math.sin(elapsedSec * 3.2) * 0.14);
+    updateStressVisuals(elapsedSec);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  syncSliderReadouts();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateTrees(0);
+  updateCrestGeometryAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
