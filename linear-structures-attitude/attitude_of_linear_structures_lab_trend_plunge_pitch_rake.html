@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Attitude of Linear Structures Lab — Trend, Plunge (β) &amp; Pitch / Rake (ρ)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    overflow: hidden; overscroll-behavior: none;
+    background: var(--bg-deep); color: var(--text);
+    font-family: var(--font-ui); user-select: none;
+  }
+
+  #app-root {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #gl-canvas:active { cursor: grabbing; }
+
+  #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+
+  .geo-label {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: var(--text); font-size: 11px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  }
+  .geo-label .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0; }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  #orbit-hint {
+    position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%);
+    z-index: 8; pointer-events: none; padding: 5px 12px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 11px; backdrop-filter: blur(8px); transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  #restore-ui-btn {
+    position: absolute; top: 12px; right: 12px; z-index: 30; display: none;
+    align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    background: var(--glass-strong); border: 1px solid var(--border-bright);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  .hud-panel {
+    position: absolute; top: 14px; z-index: 15; width: 322px; max-height: calc(100% - 86px);
+    display: flex; flex-direction: column; background: var(--glass);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48); overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move; background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0; }
+  .panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-subtitle { display: block; font-size: 10.5px; font-weight: 600; color: var(--cyan); margin-top: 1px; }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim); border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body { padding: 11px 12px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.3) transparent; }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text { margin: 0 0 10px; font-size: 11.5px; line-height: 1.44; color: var(--text-dim); }
+
+  .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px; padding: 7px 6px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .metric-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .metric-value { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub { font-size: 9px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .study-card {
+    background: rgba(30, 41, 59, 0.56); border: 1px solid rgba(56, 189, 248, 0.30);
+    border-radius: 10px; padding: 9px 10px; margin-bottom: 10px;
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+  .study-name { font-size: 12.8px; font-weight: 800; color: var(--cyan); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.38);
+    color: var(--cyan); white-space: nowrap; font-family: var(--font-mono);
+  }
+  .study-facts { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 10.5px; color: var(--text-muted); }
+  .study-facts strong { color: var(--text); font-family: var(--font-mono); }
+  .study-facts .cyan-k { color: var(--cyan); font-weight: 700; }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+  .analogy-tip {
+    margin: 6px 0 0; padding: 5px 7px; border-radius: 6px;
+    background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.24);
+    font-size: 10px; line-height: 1.38; color: #e0f2fe;
+  }
+  .copy-btn {
+    border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14);
+    color: var(--cyan); font-size: 9.5px; font-weight: 700; border-radius: 6px;
+    padding: 2px 7px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .copy-btn:hover { background: rgba(56, 189, 248, 0.28); }
+
+  .dual-viz {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px;
+  }
+  .mini-viz-card {
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 9px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .mini-viz-title {
+    font-size: 9.2px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--cyan); display: flex; justify-content: space-between;
+  }
+  .mini-viz-card canvas { display: block; width: 100%; height: 112px; border-radius: 6px; }
+  .stereo-wrap {
+    background: rgba(15, 23, 42, 0.68); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px; padding: 8px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px;
+  }
+  #stereo-canvas { display: block; width: 122px; height: 122px; flex-shrink: 0; border-radius: 50%; }
+  .stereo-legend { font-size: 10px; line-height: 1.42; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
+  .stereo-legend .st-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text); }
+  .st-row { display: flex; align-items: center; gap: 5px; }
+  .st-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px; }
+
+  .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .preset-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim); border-radius: 8px; padding: 6px 7px;
+    font-size: 10.3px; font-weight: 600; cursor: pointer; text-align: left;
+    transition: all 0.16s ease; display: flex; flex-direction: column; gap: 1px;
+  }
+  .preset-btn span.sub { font-size: 8.8px; color: var(--text-muted); font-family: var(--font-mono); }
+  .preset-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .preset-btn.active { background: rgba(56, 189, 248, 0.20); border-color: rgba(56, 189, 248, 0.62); color: #e0f2fe; }
+  .preset-btn.active span.sub { color: var(--cyan); }
+
+  .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(15, 23, 42, 0.65); padding: 3px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.18); }
+  .seg-btn { border: none; background: transparent; color: var(--text-dim); font-size: 10.2px; font-weight: 600; padding: 5px 3px; border-radius: 6px; cursor: pointer; transition: all 0.16s ease; }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120; box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer; }
+  input[type="range"].amber-sl::-webkit-slider-thumb { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7); }
+
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #mobile-topbar { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--glass-strong); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .mobile-title { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn { border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78); color: var(--text-dim); border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+
+  #mobile-drawer { position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%; z-index: 22; display: none; flex-direction: column; background: var(--glass-strong); backdrop-filter: blur(14px); border: 1px solid var(--border-bright); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden; }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  #guide-modal { position: absolute; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); }
+  #guide-modal.open { display: flex; }
+  .modal-card { width: min(740px, 100%); max-height: 88%; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright); border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box { background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 9px; padding: 9px 11px; margin-bottom: 10px; }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt { text-align: left; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(15, 23, 42, 0.65); color: var(--text-dim); border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer; }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: LINEAR INFO, TELEMETRY & STEREONET -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">LINEAR STRUCTURES LAB</div>
+          <span class="panel-subtitle">Trend, Plunge (β) &amp; Pitch / Rake (ρ)</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Linear Attitude Guide &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">The 3D attitude of any <strong>linear structure</strong> (slickensides, mineral lineations, or fold hinges) is measured by its <strong>Trend</strong> &amp; downward <strong>Plunge (β)</strong>, or by its in-plane <strong>Pitch / Rake (ρ)</strong> from Strike.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <span class="metric-label">Plunge (β)</span>
+          <span id="val-plunge" class="metric-value">32.2°</span>
+          <span id="sub-plunge" class="metric-sub">From Horiz.</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Trend</span>
+          <span id="val-trend" class="metric-value">078°</span>
+          <span id="sub-trend" class="metric-sub">E-NE Azim.</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label">Pitch / Rake</span>
+          <span id="val-rake" class="metric-value">45°</span>
+          <span id="sub-rake" class="metric-sub">Inside Plane</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">Slickenside Striations</span>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span id="study-badge" class="badge-pill">32° → 078°</span>
+            <button id="btn-copy-linear" class="copy-btn" type="button" title="Copy exact linear notation">Copy</button>
+          </div>
+        </div>
+        <div id="study-facts" class="study-facts">
+          <span><span class="cyan-k">Geographic (β → Trend):</span> <strong>32.2° → 078° E</strong></span>
+          <span><span class="amber-k">In-Plane (Rake ρ):</span> <strong>45°</strong> inside host plane <strong>025° / 49°</strong></span>
+          <span>Exact identity: <strong>sin(β) = sin(δ)·sin(ρ)</strong> (always β ≤ δ)</span>
+        </div>
+        <div class="analogy-tip"><strong>Easy Picture:</strong> Imagine a stick resting on a tilted board—its <em>floor shadow</em> is <strong>Trend</strong>, its <em>downward tilt</em> is <strong>Plunge (β)</strong>, and its <em>angle on the board</em> from horizontal is <strong>Pitch / Rake (ρ)</strong>.</div>
+      </div>
+
+      <div class="dual-viz">
+        <div class="mini-viz-card">
+          <div class="mini-viz-title"><span>Map View</span><span style="color:var(--amber);">N ↑</span></div>
+          <canvas id="map-canvas" width="136" height="112"></canvas>
+        </div>
+        <div class="mini-viz-card">
+          <div class="mini-viz-title"><span>Block Diagram</span><span style="color:var(--text-muted);">3D Cut</span></div>
+          <canvas id="block-canvas" width="136" height="112"></canvas>
+        </div>
+      </div>
+
+      <div class="stereo-wrap">
+        <canvas id="stereo-canvas" width="122" height="122"></canvas>
+        <div class="stereo-legend">
+          <span class="st-title">Linear Stereonet</span>
+          <span class="st-row"><span class="st-dot" style="background:#38bdf8"></span>Linear Point (β → Trend)</span>
+          <span class="st-row"><span class="st-dot" style="background:#7dd3fc"></span>Trend Azimuth Ray</span>
+          <span class="st-row"><span class="st-dot" style="background:#f59e0b"></span>Host Plane Great Circle</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: LINEAR CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">LINEAR ATTITUDE CONTROLS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Real-World Linear Feature</span></div>
+        <div class="segmented" role="group" aria-label="Linear Feature Type">
+          <button class="seg-btn active" type="button" data-feat="slickenside">Slickensides</button>
+          <button class="seg-btn" type="button" data-feat="mineral">Mineral Line</button>
+          <button class="seg-btn" type="button" data-feat="hinge">Fold Hinge</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Field Linear Presets</span></div>
+        <div class="preset-grid">
+          <button class="preset-btn active" type="button" data-preset="oblique">Oblique Slip<span class="sub">ρ=45° • δ=49°</span></button>
+          <button class="preset-btn" type="button" data-preset="dipslip">Dip-Slip (ρ=90°)<span class="sub">β=δ • Trend=Dip</span></button>
+          <button class="preset-btn" type="button" data-preset="strikeslip">Strike-Slip (ρ=0°)<span class="sub">Horizontal β=0°</span></button>
+          <button class="preset-btn" type="button" data-preset="steep">Vertical Lineation<span class="sub">ρ=90° • δ=90°</span></button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect 3D Angles</span></div>
+        <div class="toggle-row">
+          <button id="tog-plunge" class="tog-btn active" type="button">Plunge β</button>
+          <button id="tog-rake" class="tog-btn active" type="button">Pitch/Rake ρ</button>
+          <button id="tog-compass" class="tog-btn active" type="button">Compass</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Linear &amp; Host Plane Angles</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Angle on Surface (Pitch / Rake ρ)</span>
+            <span id="lbl-rake" class="slider-val amber">45°</span>
+          </div>
+          <input id="sl-rake" class="amber-sl" type="range" min="0" max="90" step="1" value="45">
+          <span class="slider-help">0° = Horizontal along Strike • 90° = Straight down True Dip</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Surface Tilt (Host Dip δ)</span>
+            <span id="lbl-dip" class="slider-val">49°</span>
+          </div>
+          <input id="sl-dip" type="range" min="0" max="90" step="1" value="49">
+          <span class="slider-help">Tilts the host rock surface; Plunge β can never exceed δ</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Surface Strike (Compass RHR)</span>
+            <span id="lbl-strike" class="slider-val">025°</span>
+          </div>
+          <input id="sl-strike" type="range" min="0" max="355" step="1" value="25">
+          <span class="slider-help">Rotates the entire host plane &amp; linear Trend around the compass</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn" type="button" title="Play / Pause Rake Sweep (Space)">Play</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Angles">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.50" aria-label="Rake Sweep Scrubber">
+      <span id="lbl-time" class="time-readout">ρ = 45°</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title"><span class="lab-badge"></span><span>Linear Structures</span></div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn" type="button">Play</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">ρ = 45°</span>
+  </div>
+
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Linear Measurements</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap"><span class="lab-badge"></span><span id="guide-modal-title" class="panel-title">Student Guide — Attitude of Linear Structures</span></div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">Trend, Plunge &amp; Rake</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  function pad3(n) { const v = ((Math.round(n) % 360) + 360) % 360; return String(v).padStart(3, '0') + '°'; }
+  function compassQuad(az) {
+    const a = ((az % 360) + 360) % 360;
+    if (a < 22.5 || a >= 337.5) return 'N';
+    if (a < 67.5) return 'NE'; if (a < 112.5) return 'E'; if (a < 157.5) return 'SE';
+    if (a < 202.5) return 'S'; if (a < 247.5) return 'SW'; if (a < 292.5) return 'W'; return 'NW';
+  }
+
+  const FEATURES = {
+    slickenside: { title: 'Slickenside Striations', desc: 'Fault-plane groove lineations showing exact slip direction' },
+    mineral:     { title: 'Mineral Lineation',      desc: 'Elongated metamorphic minerals aligned along maximum stretch' },
+    hinge:       { title: 'Fold Hinge Line',        desc: 'Maximum-curvature hinge axis lying inside an axial plane' }
+  };
+
+  const PRESETS = {
+    oblique:    { strike: 25, dip: 49, rake: 45 },
+    dipslip:    { strike: 0,  dip: 52, rake: 90 },
+    strikeslip: { strike: 30, dip: 65, rake: 0  },
+    steep:      { strike: 45, dip: 90, rake: 90 }
+  };
+
+  const QUIZ_QUESTIONS = [
+    { q: '1. What is the Trend of a plunging linear structure?', opts: ['The compass azimuth (000°–360°) of its horizontal projection in the direction of downward plunge', 'Its vertical angle from horizontal', 'Its angle inside the rock plane', 'The thickness of the fault'], ans: 0, exp: 'Trend is the horizontal compass direction toward which the linear structure plunges downward.' },
+    { q: '2. What is the Plunge (β) of a linear structure?', opts: ['The vertical angle (0°–90°) measured downward from the horizontal plane to the line', 'The angle from North', 'Always equal to 90°', 'The angle measured inside the rock plane'], ans: 0, exp: 'Plunge (β) is measured in a vertical plane downward from horizontal to the line (0° = horizontal, 90° = vertical).' },
+    { q: '3. How is Pitch / Rake (ρ) different from Plunge (β)?', opts: ['Pitch/Rake is measured INSIDE the inclined host plane from the horizontal Strike line, whereas Plunge is measured vertically from horizontal', 'They are always identical', 'Rake is only for horizontal lines', 'Plunge can be greater than host plane Dip'], ans: 0, exp: 'Rake (ρ) lies within the inclined plane itself; Plunge (β) lies in the vertical plane (sin β = sin δ · sin ρ).' },
+    { q: '4. When a slickenside has Pitch / Rake ρ = 90° (pure dip-slip), what is its Plunge (β)?', opts: ['0°', 'Equal to the True Dip (δ) of the host fault plane!', 'Half of δ', '90° always'], ans: 1, exp: 'When ρ = 90°, sin(β) = sin(δ)·sin(90°) = sin(δ), so β = δ and Trend = Dip Direction!' },
+    { q: '5. When a linear structure has Rake ρ = 0° (pure strike-slip), what is its Plunge (β)?', opts: ['0° (strictly horizontal along Strike!)', '45°', 'Equal to host Dip', '90°'], ans: 0, exp: 'At ρ = 0°, the line lies right along the horizontal Strike line, so Plunge β = 0°.' }
+  ];
+
+  const state = {
+    strike: 25, dip: 49, rake: 45, feat: 'slickenside', preset: 'oblique',
+    time: 0.50, playing: false, loop: true, speed: 1, autoOrbit: false,
+    viewMode: 'lab', showPlunge: true, showRake: true, showCompass: true,
+    showLabels: true, uiHidden: false, mobileDrawer: null, quizTab: 'guide', quizAnswers: {}, dirty: true
+  };
+
+  const BLOCK_W = 8.4, BLOCK_L = 8.4;
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024; keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -18; keyLight.shadow.camera.right = 18;
+  keyLight.shadow.camera.top = 18; keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+  scene.add(new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85));
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2; studioPlane.position.y = -6.2; studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0, 0), theta: 0.56, phi: 1.02, radius: 22.8,
+    tTheta: 0.56, tPhi: 1.02, tRadius: 22.8, minR: 10, maxR: 46, baseRadius: 22.8,
+    userZoomed: false, pointers: new Map(), prevPinch: 0, prevMid: { x: 0, y: 0 },
+    isDragging: false, isPanning: false, lastX: 0, lastY: 0
+  };
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+  function updateCameraTransform(imm) {
+    const k = imm ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sP = Math.sin(camCtrl.phi);
+    camera.position.set(camCtrl.target.x + camCtrl.radius * sP * Math.sin(camCtrl.theta), camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi), camCtrl.target.z + camCtrl.radius * sP * Math.cos(camCtrl.theta));
+    camera.lookAt(camCtrl.target);
+  }
+  function applyAspectAutoFit(w, h) {
+    const asp = w / Math.max(h, 1); camera.aspect = asp; camera.updateProjectionMatrix();
+    camCtrl.baseRadius = Math.min(44, asp < 1.1 ? (22.8 + (1.1 - asp) * 19.0) : 22.8);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+  function panTarget(dx, dy) {
+    const r = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(r, -dx); camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint(); canvas.setPointerCapture(e.pointerId); camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) { camCtrl.isDragging = true; camCtrl.isPanning = (e.button === 2 || e.shiftKey); camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY; }
+    else if (camCtrl.pointers.size === 2) { const pts = Array.from(camCtrl.pointers.values()); camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 }; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return; camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values()); const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) { camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1)))); camCtrl.userZoomed = true; }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018); camCtrl.prevPinch = dist; camCtrl.prevMid = mid; return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else { camCtrl.tTheta -= dx * 0.0075; camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075)); }
+    }
+  });
+  function endP(e) { camCtrl.pointers.delete(e.pointerId); if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0; if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; } }
+  canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { fadeHint(); e.preventDefault(); camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93))); camCtrl.userZoomed = true; }, { passive: false });
+
+  /* =========================================================
+     EXACT LINEAR ATTITUDE MATH (TREND, PLUNGE β, PITCH/RAKE ρ)
+     ========================================================= */
+  const basis = {
+    strike: new THREE.Vector3(), dipH: new THREE.Vector3(), dipDown: new THREE.Vector3(),
+    normal: new THREE.Vector3(), linVec: new THREE.Vector3(), trendH: new THREE.Vector3(),
+    dipDirAz: 115, plungeDeg: 32.2, trendAz: 78
+  };
+
+  function computeLinearMath() {
+    const sRad = (state.strike * Math.PI) / 180;
+    const dRad = (state.dip * Math.PI) / 180;
+    const rRad = (state.rake * Math.PI) / 180;
+
+    basis.strike.set(Math.sin(sRad), 0, -Math.cos(sRad)).normalize();
+    basis.dipDirAz = (state.strike + 90) % 360;
+    const ddRad = (basis.dipDirAz * Math.PI) / 180;
+    basis.dipH.set(Math.sin(ddRad), 0, -Math.cos(ddRad)).normalize();
+    basis.dipDown.set(Math.cos(dRad) * basis.dipH.x, -Math.sin(dRad), Math.cos(dRad) * basis.dipH.z).normalize();
+    basis.normal.set(Math.sin(dRad) * basis.dipH.x, Math.cos(dRad), Math.sin(dRad) * basis.dipH.z).normalize();
+
+    basis.linVec.copy(basis.strike).multiplyScalar(Math.cos(rRad)).addScaledVector(basis.dipDown, Math.sin(rRad)).normalize();
+    basis.plungeDeg = (Math.asin(Math.max(0, Math.min(1, -basis.linVec.y))) * 180) / Math.PI;
+
+    basis.trendH.set(basis.linVec.x, 0, basis.linVec.z);
+    if (basis.trendH.lengthSq() < 1e-6) { basis.trendH.copy(basis.dipH); basis.trendAz = basis.dipDirAz; }
+    else { basis.trendH.normalize(); basis.trendAz = ((Math.atan2(basis.trendH.x, -basis.trendH.z) * 180) / Math.PI + 360) % 360; }
+  }
+
+  // Solid Host Rock Block (5 strata)
+  const STRATA_DEF = [
+    { color: 0x475569, thick: 0.72 }, { color: 0x9ca3af, thick: 0.62 },
+    { color: 0x7d6b5d, thick: 0.56 }, { color: 0xb8895a, thick: 0.56 },
+    { color: 0x64748b, thick: 0.48 } // Smooth metamorphic/fault host surface so cyan linear features pop vividly!
+  ];
+  const strataGroup = new THREE.Group(); scene.add(strataGroup);
+  const strataMeshes = []; let cumY = 0;
+  for (let s = STRATA_DEF.length - 1; s >= 0; s--) {
+    const def = STRATA_DEF[s];
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(BLOCK_W, def.thick, BLOCK_L, 4, 1, 4),
+      new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.76, metalness: 0.06, side: THREE.DoubleSide })
+    );
+    m.castShadow = true; m.receiveShadow = true;
+    const baseY = cumY - def.thick * 0.5; cumY -= def.thick;
+    m.userData = { baseY }; strataGroup.add(m); strataMeshes[s] = m;
+  }
+
+  // Embedded 3D Mineral Lineation Rods / Grooves on top host surface!
+  const lineationGroup = new THREE.Group();
+  strataGroup.add(lineationGroup);
+  const linBars = [];
+  const barGeo = new THREE.CylinderGeometry(0.032, 0.032, 7.4, 8);
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 0.35, roughness: 0.3 });
+  for (let i = -3; i <= 3; i++) {
+    const b = new THREE.Mesh(barGeo, barMat);
+    b.userData = { idx: i };
+    lineationGroup.add(b);
+    linBars.push(b);
+  }
+
+  const blockRotMat = new THREE.Matrix4();
+  function updateStrataBlock(exp) {
+    const xAx = basis.dipDown.clone(), yAx = basis.normal.clone();
+    const zAx = new THREE.Vector3().crossVectors(xAx, yAx).normalize();
+    blockRotMat.makeBasis(xAx, yAx, zAx);
+    strataGroup.quaternion.setFromRotationMatrix(blockRotMat);
+    for (let s = 0; s < strataMeshes.length; s++) strataMeshes[s].position.y = strataMeshes[s].userData.baseY + (s - 4) * 0.85 * exp;
+
+    // Orient embedded linear bars strictly at Pitch/Rake ρ inside the top plane (local XZ of strataGroup: +X = dipDown, -Z = strike)!
+    const rRad = (state.rake * Math.PI) / 180;
+    const localLinDir = new THREE.Vector3(Math.sin(rRad), 0, -Math.cos(rRad)).normalize();
+    const localPerp = new THREE.Vector3(Math.cos(rRad), 0, Math.sin(rRad)).normalize();
+    const upL = new THREE.Vector3(0, 1, 0);
+    linBars.forEach((b) => {
+      const i = b.userData.idx;
+      b.visible = (state.feat === 'hinge') ? (i === 0) : true;
+      const thickScale = state.feat === 'hinge' ? 2.4 : (state.feat === 'mineral' ? 1.5 : 0.85);
+      b.scale.set(thickScale, 1, thickScale);
+      b.position.copy(localPerp).multiplyScalar(i * 0.95).setY(0.04);
+      b.quaternion.setFromUnitVectors(upL, localLinDir);
+    });
+  }
+
+  // Overlays: Compass Datum, Vertical Plunge Triangle (β), In-Plane Rake Sector (ρ), & Linear Streamlines
+  const overlayGroup = new THREE.Group(); scene.add(overlayGroup);
+  function createLine(parent, maxPts, hex, op) {
+    const pos = new Float32Array(maxPts * 3); const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: op || 0.96 }));
+    parent.add(line); return { line, geo, pos, maxPts };
+  }
+  function setLine(obj, pts) {
+    const n = Math.min(pts.length, obj.maxPts);
+    for (let i = 0; i < n; i++) { obj.pos[i * 3] = pts[i].x; obj.pos[i * 3 + 1] = pts[i].y; obj.pos[i * 3 + 2] = pts[i].z; }
+    obj.geo.setDrawRange(0, n); obj.geo.attributes.position.needsUpdate = true; obj.line.visible = n >= 2;
+  }
+  function createSector(parent, segs, hex) {
+    const pos = new Float32Array((segs + 2) * 3); const idx = [];
+    for (let i = 1; i <= segs; i++) idx.push(0, i, i + 1);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+    parent.add(mesh); return { mesh, geo, pos, segs, arc: createLine(parent, segs + 1, hex, 0.98) };
+  }
+  function updateSector(sec, o, v1, v2, r) {
+    const p = sec.pos; p[0] = o.x; p[1] = o.y; p[2] = o.z; const pts = [], t = new THREE.Vector3();
+    for (let i = 0; i <= sec.segs; i++) {
+      t.copy(v1).lerp(v2, i / sec.segs).normalize().multiplyScalar(r).add(o);
+      p[(i + 1) * 3] = t.x; p[(i + 1) * 3 + 1] = t.y; p[(i + 1) * 3 + 2] = t.z; pts.push(t.clone());
+    }
+    sec.geo.attributes.position.needsUpdate = true; setLine(sec.arc, pts);
+  }
+
+  // Compass Datum
+  const compassGroup = new THREE.Group(); overlayGroup.add(compassGroup);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(7.6, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }));
+  disc.rotation.x = -Math.PI / 2; compassGroup.add(disc);
+  const rPts = []; for (let i = 0; i <= 64; i++) { const a = (i / 64) * Math.PI * 2; rPts.push(new THREE.Vector3(Math.cos(a) * 7.6, 0.02, Math.sin(a) * 7.6)); }
+  setLine(createLine(compassGroup, 65, 0x38bdf8, 0.55), rPts);
+  setLine(createLine(compassGroup, 2, 0xf59e0b, 0.96), [new THREE.Vector3(0, 0.03, -6.2), new THREE.Vector3(0, 0.03, -8.3)]);
+  setLine(createLine(compassGroup, 2, 0x475569, 0.5), [new THREE.Vector3(-7.6, 0.02, 0), new THREE.Vector3(7.6, 0.02, 0)]);
+  setLine(createLine(compassGroup, 2, 0x475569, 0.5), [new THREE.Vector3(0, 0.02, -7.6), new THREE.Vector3(0, 0.02, 7.6)]);
+
+  // Plunge (β) & Trend Protractor (Cyan!)
+  const plungeGroup = new THREE.Group(); overlayGroup.add(plungeGroup);
+  const linRod = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  plungeGroup.add(linRod);
+  const trendLine = createLine(plungeGroup, 2, 0x7dd3fc, 0.92);
+  const dropLine = createLine(plungeGroup, 2, 0x38bdf8, 0.65);
+  const plungeSec = createSector(plungeGroup, 24, 0x38bdf8);
+
+  // Pitch / Rake (ρ) Protractor Inside Host Plane (Amber!)
+  const rakeGroup = new THREE.Group(); overlayGroup.add(rakeGroup);
+  const strikeRef = createLine(rakeGroup, 2, 0xf59e0b, 0.92);
+  const rakeSec = createSector(rakeGroup, 24, 0xf59e0b);
+
+  // Animated Linear Motion / Stretching Streamlines
+  const FLOW_N = 96;
+  const fPos = new Float32Array(FLOW_N * 3), fCol = new Float32Array(FLOW_N * 3), fMeta = [];
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+  for (let i = 0; i < FLOW_N; i++) {
+    fMeta.push({ phase: hash2(i * 1.7, 3.1), lat: (hash2(i * 4.1, 8.7) - 0.5) * 6.0, speed: 0.26 + hash2(i * 2.3, 5.9) * 0.14 });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.5);
+    fCol[i * 3] = c.r; fCol[i * 3 + 1] = c.g; fCol[i * 3 + 2] = c.b;
+  }
+  const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3)); fGeo.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+  plungeGroup.add(new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 0.21, vertexColors: true, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false })));
+
+  const labelDefs = [
+    { id: 'north',  text: 'N (000°)', amber: true },
+    { id: 'east',   text: 'E (090°)', amber: false },
+    { id: 'south',  text: 'S (180°)', amber: false },
+    { id: 'west',   text: 'W (270°)', amber: false },
+    { id: 'trend',  text: 'Trend (078°)', amber: false },
+    { id: 'plunge', text: 'Plunge β = 32.2°', amber: false },
+    { id: 'rake',   text: 'Pitch / Rake ρ = 45°', amber: true }
+  ];
+  const labelAnchors = {}, labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div'); el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el); labelDoms[d.id] = el;
+  });
+
+  const upV = new THREE.Vector3(0, 1, 0);
+  function posRod(mesh, a, b) {
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    mesh.position.copy(mid); mesh.scale.set(1, Math.max(0.01, dir.length()), 1);
+    mesh.quaternion.setFromUnitVectors(upV, dir.normalize());
+  }
+
+  function updateOverlays() {
+    overlayGroup.visible = state.viewMode !== 'studio';
+    plungeGroup.visible = state.showPlunge;
+    rakeGroup.visible = state.showRake;
+    compassGroup.visible = state.showCompass;
+
+    const lift = basis.normal.clone().multiplyScalar(0.10);
+    const lEnd = basis.linVec.clone().multiplyScalar(5.4).add(lift);
+    posRod(linRod, lift, lEnd);
+
+    const tEnd = basis.trendH.clone().multiplyScalar(5.4).add(lift);
+    setLine(trendLine, [lift, tEnd]);
+    setLine(dropLine, [lEnd, new THREE.Vector3(lEnd.x, lift.y, lEnd.z)]);
+    plungeSec.mesh.visible = basis.plungeDeg >= 2; plungeSec.arc.line.visible = basis.plungeDeg >= 2;
+    if (basis.plungeDeg >= 2) updateSector(plungeSec, lift, basis.trendH, basis.linVec, 3.8);
+
+    const sEnd = basis.strike.clone().multiplyScalar(5.2).add(lift);
+    setLine(strikeRef, [basis.strike.clone().multiplyScalar(-4.6).add(lift), sEnd]);
+    rakeSec.mesh.visible = state.rake >= 2; rakeSec.arc.line.visible = state.rake >= 2;
+    if (state.rake >= 2) updateSector(rakeSec, lift, basis.strike, basis.linVec, 2.75);
+
+    labelAnchors.north.set(0, 0.45, -8.5); labelAnchors.east.set(8.4, 0.35, 0); labelAnchors.south.set(0, 0.35, 8.4); labelAnchors.west.set(-8.4, 0.35, 0);
+    labelAnchors.trend.copy(tEnd).add(new THREE.Vector3(0, 0.45, 0));
+    labelAnchors.plunge.copy(basis.trendH).lerp(basis.linVec, 0.5).normalize().multiplyScalar(4.3).add(lift);
+    labelAnchors.rake.copy(basis.strike).lerp(basis.linVec, 0.5).normalize().multiplyScalar(3.2).add(lift);
+
+    labelDoms.trend.querySelector('.l-txt').textContent = 'Trend (' + pad3(basis.trendAz) + ' ' + compassQuad(basis.trendAz) + ')';
+    labelDoms.plunge.querySelector('.l-txt').textContent = 'Plunge β = ' + basis.plungeDeg.toFixed(1) + '°';
+    labelDoms.rake.querySelector('.l-txt').textContent = 'Pitch / Rake ρ = ' + state.rake + '°';
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-plunge', basis.plungeDeg.toFixed(1) + '°');
+    set('val-trend', pad3(basis.trendAz)); set('sub-trend', compassQuad(basis.trendAz) + ' Azimuth');
+    set('val-rake', state.rake + '°');
+    set('m-val-plunge', basis.plungeDeg.toFixed(1) + '°'); set('m-val-trend', pad3(basis.trendAz)); set('m-val-rake', state.rake + '°');
+
+    document.getElementById('study-name').textContent = FEATURES[state.feat].title;
+    document.getElementById('study-badge').textContent = Math.round(basis.plungeDeg) + '° → ' + pad3(basis.trendAz);
+    document.getElementById('study-facts').innerHTML =
+      '<span><span class="cyan-k">Geographic (β → Trend):</span> <strong>' + basis.plungeDeg.toFixed(1) + '° → ' + pad3(basis.trendAz) + ' ' + compassQuad(basis.trendAz) + '</strong></span>' +
+      '<span><span class="amber-k">In-Plane (Rake ρ):</span> <strong>' + state.rake + '°</strong> inside plane <strong>' + pad3(state.strike) + ' / ' + state.dip + '°</strong></span>' +
+      '<span>Trig check: <strong>sin(' + basis.plungeDeg.toFixed(1) + '°) = sin(' + state.dip + '°)·sin(' + state.rake + '°)</strong></span>';
+
+    drawStereonet();
+    drawLinearMapAndBlock();
+  }
+
+  const mCan = document.getElementById('map-canvas'), mCtx = mCan.getContext('2d');
+  const bCan = document.getElementById('block-canvas'), bCtx = bCan.getContext('2d');
+
+  function drawLinearMapAndBlock() {
+    // --- 1. GEOLOGICAL MAP VIEW (Standard Plunge & Trend Arrow Symbol) ---
+    const MW = mCan.width, MH = mCan.height, mcx = MW * 0.5, mcy = MH * 0.52;
+    mCtx.clearRect(0, 0, MW, MH);
+    mCtx.fillStyle = '#0f172a'; mCtx.fillRect(0, 0, MW, MH);
+
+    // Subtle compass crosshairs
+    mCtx.strokeStyle = 'rgba(148,163,184,0.22)'; mCtx.lineWidth = 1;
+    mCtx.beginPath(); mCtx.moveTo(mcx - 42, mcy); mCtx.lineTo(mcx + 42, mcy); mCtx.moveTo(mcx, mcy - 42); mCtx.lineTo(mcx, mcy + 42); mCtx.stroke();
+
+    // Subtle Host Plane Strike & Dip symbol (amber dashed)
+    const sRad = (state.strike * Math.PI) / 180;
+    const ddRad = (basis.dipDirAz * Math.PI) / 180;
+    const sx = Math.sin(sRad), sy = -Math.cos(sRad);
+    const dx = Math.sin(ddRad), dy = -Math.cos(ddRad);
+    mCtx.strokeStyle = 'rgba(245, 158, 11, 0.55)'; mCtx.lineWidth = 1.6;
+    mCtx.beginPath(); mCtx.moveTo(mcx - sx * 26, mcy - sy * 26); mCtx.lineTo(mcx + sx * 26, mcy + sy * 26);
+    mCtx.moveTo(mcx, mcy); mCtx.lineTo(mcx + dx * 9, mcy + dy * 9); mCtx.stroke();
+
+    // Standard Linear Structure Map Symbol: Arrow pointing along Trend with Plunge β°!
+    const trRad = (basis.trendAz * Math.PI) / 180;
+    const tx = Math.sin(trRad), ty = -Math.cos(trRad);
+    const px0 = mcx - tx * 14, py0 = mcy - ty * 14;
+    const px1 = mcx + tx * 28, py1 = mcy + ty * 28;
+    mCtx.strokeStyle = '#38bdf8'; mCtx.fillStyle = '#38bdf8'; mCtx.lineWidth = 2.4;
+    mCtx.beginPath(); mCtx.moveTo(px0, py0); mCtx.lineTo(px1, py1); mCtx.stroke();
+    // Arrowhead
+    const headAng = Math.atan2(ty, tx);
+    mCtx.beginPath();
+    mCtx.moveTo(px1, py1);
+    mCtx.lineTo(px1 - 8 * Math.cos(headAng - 0.45), py1 - 8 * Math.sin(headAng - 0.45));
+    mCtx.lineTo(px1 - 8 * Math.cos(headAng + 0.45), py1 - 8 * Math.sin(headAng + 0.45));
+    mCtx.closePath(); mCtx.fill();
+
+    mCtx.fillStyle = '#e0f2fe'; mCtx.font = '700 10px ui-monospace, monospace'; mCtx.textAlign = 'center';
+    mCtx.fillText(Math.round(basis.plungeDeg) + '°', mcx + tx * 39, mcy + ty * 39 + 3);
+
+    // --- 2. ISOMETRIC BLOCK DIAGRAM (Plunge β Triangle & Rake ρ Inside Plane) ---
+    const BW = bCan.width, BH = bCan.height;
+    bCtx.clearRect(0, 0, BW, BH);
+    bCtx.fillStyle = '#0f172a'; bCtx.fillRect(0, 0, BW, BH);
+
+    const T0 = { x: 42, y: 14 }, T1 = { x: 118, y: 14 }, T2 = { x: 96, y: 40 }, T3 = { x: 18, y: 40 };
+    const B3 = { x: 18, y: 94 }, B2 = { x: 96, y: 94 }, B1 = { x: 118, y: 66 };
+
+    // Translucent isometric wireframe block
+    bCtx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+    bCtx.beginPath(); bCtx.moveTo(T0.x, T0.y); bCtx.lineTo(T1.x, T1.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(T3.x, T3.y); bCtx.closePath(); bCtx.fill();
+
+    // Inclined Host Plane slicing inside block
+    const dipDrop = (state.dip / 90) * 44;
+    const P0 = { x: 38, y: 36 }, P1 = { x: 64, y: 16 };
+    const P2 = { x: 108, y: 16 + dipDrop }, P3 = { x: 82, y: 36 + dipDrop };
+    bCtx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+    bCtx.strokeStyle = '#f59e0b'; bCtx.lineWidth = 1.4;
+    bCtx.beginPath(); bCtx.moveTo(P0.x, P0.y); bCtx.lineTo(P1.x, P1.y); bCtx.lineTo(P2.x, P2.y); bCtx.lineTo(P3.x, P3.y); bCtx.closePath(); bCtx.fill(); bCtx.stroke();
+
+    // Linear structure inside host plane at Rake ρ from Strike (P0->P1)
+    const rF = state.rake / 90;
+    const LendX = P0.x + (1 - rF) * (P1.x - P0.x) * 1.15 + rF * (P3.x - P0.x) * 1.05;
+    const LendY = P0.y + (1 - rF) * (P1.y - P0.y) * 1.15 + rF * (P3.y - P0.y) * 1.05;
+    // Horizontal Trend projection on top plane
+    const TrendEndY = P0.y + (1 - rF) * (P1.y - P0.y) * 1.15;
+
+    // Shaded Plunge Triangle
+    bCtx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+    bCtx.beginPath(); bCtx.moveTo(P0.x, P0.y); bCtx.lineTo(LendX, TrendEndY); bCtx.lineTo(LendX, LendY); bCtx.closePath(); bCtx.fill();
+
+    // Trend line (dashed) + Vertical drop + Plunging Linear Structure (bright cyan!)
+    bCtx.strokeStyle = '#7dd3fc'; bCtx.lineWidth = 1.3; bCtx.setLineDash([3, 2]);
+    bCtx.beginPath(); bCtx.moveTo(P0.x, P0.y); bCtx.lineTo(LendX, TrendEndY); bCtx.lineTo(LendX, LendY); bCtx.stroke();
+    bCtx.setLineDash([]);
+
+    bCtx.strokeStyle = '#38bdf8'; bCtx.lineWidth = 2.4;
+    bCtx.beginPath(); bCtx.moveTo(P0.x, P0.y); bCtx.lineTo(LendX, LendY); bCtx.stroke();
+
+    // Wireframe block edges
+    bCtx.strokeStyle = 'rgba(148,163,184,0.55)'; bCtx.lineWidth = 1;
+    bCtx.beginPath();
+    bCtx.moveTo(T0.x, T0.y); bCtx.lineTo(T1.x, T1.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(T3.x, T3.y); bCtx.closePath();
+    bCtx.moveTo(T3.x, T3.y); bCtx.lineTo(B3.x, B3.y); bCtx.lineTo(B2.x, B2.y); bCtx.lineTo(T2.x, T2.y);
+    bCtx.moveTo(B2.x, B2.y); bCtx.lineTo(B1.x, B1.y); bCtx.lineTo(T1.x, T1.y); bCtx.stroke();
+
+    bCtx.fillStyle = '#38bdf8'; bCtx.font = '700 9px ui-monospace, monospace';
+    bCtx.fillText('β=' + basis.plungeDeg.toFixed(0) + '°', 20, 106);
+    bCtx.fillStyle = '#f59e0b';
+    bCtx.fillText('ρ=' + state.rake + '°', 80, 106);
+  }
+
+  function updateLinearFlow(sec) {
+    if (!overlayGroup.visible || !plungeGroup.visible) return;
+    const perp = new THREE.Vector3().crossVectors(basis.normal, basis.linVec).normalize();
+    const lift = basis.normal.clone().multiplyScalar(0.14);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < FLOW_N; i++) {
+      const fm = fMeta[i]; const prog = (fm.phase + sec * fm.speed) % 1;
+      const along = -3.6 + prog * 7.2;
+      const latSpread = state.feat === 'hinge' ? fm.lat * 0.08 : fm.lat;
+      p.copy(lift).addScaledVector(basis.linVec, along).addScaledVector(perp, latSpread);
+      fPos[i * 3] = p.x; fPos[i * 3 + 1] = p.y; fPos[i * 3 + 2] = p.z;
+    }
+    fGeo.attributes.position.needsUpdate = true;
+  }
+
+  const pVec = new THREE.Vector3();
+  function updateLabels() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if ((d.id === 'north' || d.id === 'east' || d.id === 'south' || d.id === 'west') && !state.showCompass) { dom.style.display = 'none'; return; }
+      if ((d.id === 'trend' || d.id === 'plunge') && !state.showPlunge) { dom.style.display = 'none'; return; }
+      if (d.id === 'rake' && !state.showRake) { dom.style.display = 'none'; return; }
+      pVec.copy(labelAnchors[d.id]).project(camera);
+      if (pVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (pVec.x * 0.5 + 0.5) * w, y = (-pVec.y * 0.5 + 0.5) * h;
+      dom.style.display = (x < -40 || x > w + 40 || y < -20 || y > h + 20) ? 'none' : 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px'; dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  const sCan = document.getElementById('stereo-canvas'), sCtx = sCan.getContext('2d');
+  function projS(vx, vy, vz, cx, cy, R) { const dn = Math.max(0, -vy); return { x: cx + (vx / (1 + dn)) * R, y: cy + (vz / (1 + dn)) * R }; }
+  function drawStereonet() {
+    const W = sCan.width, H = sCan.height, cx = W * 0.5, cy = H * 0.5, R = W * 0.42;
+    sCtx.clearRect(0, 0, W, H); sCtx.fillStyle = '#0f172a'; sCtx.beginPath(); sCtx.arc(cx, cy, R + 8, 0, Math.PI * 2); sCtx.fill();
+    sCtx.strokeStyle = 'rgba(148,163,184,0.5)'; sCtx.lineWidth = 1.2; sCtx.beginPath(); sCtx.arc(cx, cy, R, 0, Math.PI * 2); sCtx.stroke();
+    sCtx.strokeStyle = 'rgba(148,163,184,0.22)'; sCtx.lineWidth = 1; sCtx.beginPath(); sCtx.moveTo(cx - R, cy); sCtx.lineTo(cx + R, cy); sCtx.moveTo(cx, cy - R); sCtx.lineTo(cx, cy + R); sCtx.stroke();
+    sCtx.fillStyle = '#f59e0b'; sCtx.font = '800 9px Inter, sans-serif'; sCtx.textAlign = 'center'; sCtx.fillText('N', cx, cy - R - 2);
+
+    // Host Plane Great Circle
+    sCtx.beginPath(); const v = new THREE.Vector3();
+    for (let deg = 0; deg <= 180; deg += 4) {
+      const r = (deg * Math.PI) / 180;
+      v.copy(basis.strike).multiplyScalar(Math.cos(r)).addScaledVector(basis.dipDown, Math.sin(r)).normalize();
+      const pt = projS(v.x, v.y, v.z, cx, cy, R);
+      if (deg === 0) sCtx.moveTo(pt.x, pt.y); else sCtx.lineTo(pt.x, pt.y);
+    }
+    sCtx.strokeStyle = 'rgba(245, 158, 11, 0.72)'; sCtx.lineWidth = 1.6; sCtx.stroke();
+
+    // Trend radial ray from center out to Trend azimuth
+    const tRim = projS(basis.trendH.x, 0, basis.trendH.z, cx, cy, R);
+    sCtx.strokeStyle = 'rgba(125, 211, 252, 0.55)'; sCtx.setLineDash([3, 3]); sCtx.beginPath(); sCtx.moveTo(cx, cy); sCtx.lineTo(tRim.x, tRim.y); sCtx.stroke(); sCtx.setLineDash([]);
+
+    // Linear Structure Dot
+    const pL = projS(basis.linVec.x, basis.linVec.y, basis.linVec.z, cx, cy, R);
+    sCtx.beginPath(); sCtx.arc(pL.x, pL.y, 6.5, 0, Math.PI * 2); sCtx.fillStyle = 'rgba(56, 189, 248, 0.30)'; sCtx.fill();
+    sCtx.beginPath(); sCtx.arc(pL.x, pL.y, 3.8, 0, Math.PI * 2); sCtx.fillStyle = '#38bdf8'; sCtx.fill();
+    sCtx.strokeStyle = '#ffffff'; sCtx.lineWidth = 1.2; sCtx.stroke();
+  }
+
+  // UI Wiring
+  const slRake = document.getElementById('sl-rake'), slDip = document.getElementById('sl-dip'), slStrike = document.getElementById('sl-strike'), slTime = document.getElementById('sl-time');
+  function syncUI() {
+    document.getElementById('lbl-rake').textContent = state.rake + '°';
+    document.getElementById('lbl-dip').textContent = state.dip + '°';
+    document.getElementById('lbl-strike').textContent = pad3(state.strike);
+    document.getElementById('lbl-time').textContent = 'ρ = ' + state.rake + '°';
+    document.getElementById('m-lbl-time').textContent = 'ρ = ' + state.rake + '°';
+    slRake.value = state.rake; slDip.value = state.dip; slStrike.value = state.strike; slTime.value = state.time;
+  }
+  const clearP = () => { state.preset = null; document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active')); };
+  function applyPreset(name) {
+    const p = PRESETS[name]; if (!p) return; state.preset = name; state.strike = p.strike; state.dip = p.dip; state.rake = p.rake; state.time = p.rake / 90;
+    state.playing = false; updatePlay(); document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b.dataset.preset === name));
+    syncUI(); state.dirty = true;
+  }
+  document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+  document.querySelectorAll('[data-feat]').forEach((b) => b.addEventListener('click', () => { state.feat = b.dataset.feat; document.querySelectorAll('[data-feat]').forEach((x) => x.classList.toggle('active', x.dataset.feat === state.feat)); state.dirty = true; }));
+
+  slRake.addEventListener('input', (e) => { state.rake = parseInt(e.target.value, 10); state.time = state.rake / 90; state.playing = false; updatePlay(); clearP(); syncUI(); state.dirty = true; });
+  slDip.addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slStrike.addEventListener('input', (e) => { state.strike = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.rake = Math.round(state.time * 90); state.playing = false; updatePlay(); clearP(); syncUI(); state.dirty = true; });
+
+  function setViewMode(m) { state.viewMode = m; document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === m)); state.dirty = true; }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const t1 = document.getElementById('tog-plunge'), t2 = document.getElementById('tog-rake'), t3 = document.getElementById('tog-compass');
+  t1.addEventListener('click', () => { state.showPlunge = !state.showPlunge; t1.classList.toggle('active', state.showPlunge); state.dirty = true; });
+  t2.addEventListener('click', () => { state.showRake = !state.showRake; t2.classList.toggle('active', state.showRake); state.dirty = true; });
+  t3.addEventListener('click', () => { state.showCompass = !state.showCompass; t3.classList.toggle('active', state.showCompass); state.dirty = true; });
+
+  const bP = document.getElementById('btn-play'), mBP = document.getElementById('m-btn-play');
+  const bL = document.getElementById('btn-loop'), mBL = document.getElementById('m-btn-loop');
+  const bS = document.getElementById('btn-speed'), mBS = document.getElementById('m-btn-speed');
+  const bLb = document.getElementById('btn-labels'), mBLb = document.getElementById('m-btn-labels');
+  const bO = document.getElementById('btn-orbit');
+  function updatePlay() { bP.textContent = mBP.textContent = state.playing ? 'Pause' : 'Play'; bP.classList.toggle('active', state.playing); mBP.classList.toggle('active', state.playing); }
+  function togglePlay() { if (!state.playing && state.time >= 0.995) { state.time = 0; state.rake = 0; } state.playing = !state.playing; updatePlay(); }
+  bP.addEventListener('click', togglePlay); mBP.addEventListener('click', togglePlay);
+  document.getElementById('btn-reset').addEventListener('click', () => { camCtrl.tTheta = 0.56; camCtrl.tPhi = 1.02; camCtrl.tRadius = camCtrl.baseRadius; camCtrl.target.set(0, 0, 0); camCtrl.userZoomed = false; setViewMode('lab'); applyPreset('oblique'); });
+  function togLoop() { state.loop = !state.loop; bL.classList.toggle('active', state.loop); mBL.classList.toggle('active', state.loop); }
+  bL.addEventListener('click', togLoop); mBL.addEventListener('click', togLoop);
+  const SP = [0.5, 1, 2]; function cycSp() { state.speed = SP[(SP.indexOf(state.speed) + 1) % SP.length]; bS.textContent = mBS.textContent = state.speed + '×'; }
+  bS.addEventListener('click', cycSp); mBS.addEventListener('click', cycSp);
+  function togLbl() { state.showLabels = !state.showLabels; bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels); }
+  bLb.addEventListener('click', togLbl); mBLb.addEventListener('click', togLbl); bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels);
+  bO.addEventListener('click', () => { state.autoOrbit = !state.autoOrbit; bO.classList.toggle('active', state.autoOrbit); });
+
+  function setUiHidden(h) { state.uiHidden = h; appRoot.classList.toggle('ui-hidden', h); }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+  window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); togglePlay(); } else if (e.key === 'h' || e.key === 'H') setUiHidden(!state.uiHidden); else if (e.key === 'Escape' && guideModal.classList.contains('open')) closeGuide(); });
+  document.querySelectorAll('[data-collapse]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.textContent = document.getElementById(b.dataset.collapse).classList.toggle('collapsed') ? '+' : '–'; }));
+  document.querySelectorAll('[data-drag-target]').forEach((hd) => {
+    const pn = document.getElementById(hd.dataset.dragTarget); let dr = false, sx = 0, sy = 0, ol = 0, ot = 0;
+    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dr = true; const r = pn.getBoundingClientRect(), rr = appRoot.getBoundingClientRect(); ol = r.left - rr.left; ot = r.top - rr.top; sx = e.clientX; sy = e.clientY; pn.style.left = ol + 'px'; pn.style.top = ot + 'px'; pn.style.right = 'auto'; hd.setPointerCapture(e.pointerId); });
+    hd.addEventListener('pointermove', (e) => { if (!dr) return; pn.style.left = Math.max(8, Math.min(appRoot.clientWidth - pn.offsetWidth - 8, ol + e.clientX - sx)) + 'px'; pn.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, ot + e.clientY - sy)) + 'px'; });
+    hd.addEventListener('pointerup', () => { dr = false; });
+  });
+
+  // Mobile Drawer
+  const mobileDrawer = document.getElementById('mobile-drawer'), drawerTitle = document.getElementById('drawer-title'), drawerBody = document.getElementById('drawer-body');
+  const mBI = document.getElementById('m-btn-info'), mBC = document.getElementById('m-btn-ctrl');
+  function openDr(t) { if (state.mobileDrawer === t) { closeDr(); return; } state.mobileDrawer = t; mBI.classList.toggle('active', t === 'info'); mBC.classList.toggle('active', t === 'controls'); mobileDrawer.classList.add('open'); renderDr(); }
+  function closeDr() { state.mobileDrawer = null; mBI.classList.remove('active'); mBC.classList.remove('active'); mobileDrawer.classList.remove('open'); }
+  mBI.addEventListener('click', () => openDr('info')); mBC.addEventListener('click', () => openDr('controls')); document.getElementById('m-btn-close').addEventListener('click', closeDr);
+  function renderDr() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Linear Attitude Telemetry';
+      drawerBody.innerHTML = '<div class="telemetry-grid"><div class="metric-card"><span class="metric-label">Plunge</span><span id="m-val-plunge" class="metric-value">' + basis.plungeDeg.toFixed(1) + '°</span></div><div class="metric-card"><span class="metric-label">Trend</span><span id="m-val-trend" class="metric-value">' + pad3(basis.trendAz) + '</span></div><div class="metric-card amber"><span class="metric-label">Rake ρ</span><span id="m-val-rake" class="metric-value">' + state.rake + '°</span></div></div>';
+    } else {
+      drawerTitle.textContent = 'Rake, Dip & Strike';
+      drawerBody.innerHTML = '<div class="ctrl-section"><div class="slider-row"><div class="slider-top"><span class="slider-name">Pitch / Rake (ρ)</span><span id="m-r" class="slider-val amber">' + state.rake + '°</span></div><input id="ms-r" class="amber-sl" type="range" min="0" max="90" step="1" value="' + state.rake + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">Host Dip (δ)</span><span id="m-d" class="slider-val">' + state.dip + '°</span></div><input id="ms-d" type="range" min="0" max="90" step="1" value="' + state.dip + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">Host Strike</span><span id="m-s" class="slider-val">' + pad3(state.strike) + '</span></div><input id="ms-s" type="range" min="0" max="355" step="5" value="' + state.strike + '"></div></div>';
+      document.getElementById('ms-r').addEventListener('input', (e) => { state.rake = parseInt(e.target.value, 10); document.getElementById('m-r').textContent = state.rake + '°'; syncUI(); state.dirty = true; });
+      document.getElementById('ms-d').addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); document.getElementById('m-d').textContent = state.dip + '°'; syncUI(); state.dirty = true; });
+      document.getElementById('ms-s').addEventListener('input', (e) => { state.strike = parseInt(e.target.value, 10); document.getElementById('m-s').textContent = pad3(state.strike); syncUI(); state.dirty = true; });
+    }
+  }
+
+  // Student Guide & Quiz
+  const guideModal = document.getElementById('guide-modal'), guideBody = document.getElementById('guide-body'), tabGuide = document.getElementById('tab-guide'), tabQuiz = document.getElementById('tab-quiz');
+  function openGuide() { guideModal.classList.add('open'); renderGuide(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide); document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide); guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuide(); }); tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuide(); });
+  function renderGuide() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide'); tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Attitude of Linear Structures</strong> locates 1D geological lines (slickensides, stretched minerals, fold hinge lines) in 3D space:</p>' +
+        '<table class="cmp-table"><thead><tr><th>Measurement</th><th>Exact Geological Definition</th></tr></thead><tbody>' +
+          '<tr><td style="color:var(--cyan);">Trend (000°–360°)</td><td>Compass azimuth of the horizontal projection of the line in the downward direction of plunge.</td></tr>' +
+          '<tr><td style="color:var(--cyan);">Plunge (β, 0°–90°)</td><td>Vertical angle measured downward from the horizontal plane to the linear structure.</td></tr>' +
+          '<tr><td style="color:var(--amber);">Pitch / Rake (ρ, 0°–90°)</td><td>Angle measured <strong>inside the inclined host plane</strong> from the horizontal Strike line to the linear structure: <code>sin(β) = sin(δ)·sin(ρ)</code>.</td></tr>' +
+        '</tbody></table>' +
+        '<div class="exp-box"><h4>Try This Experiment</h4><ul><li>Press <strong>Play</strong> to sweep Pitch/Rake (ρ) from <code>0°</code> (pure strike-slip, horizontal) to <code>90°</code> (pure dip-slip, β = δ) and watch the cyan dot slide smoothly along the amber Great Circle on the stereonet!</li></ul></div>';
+    } else {
+      let sc = 0, an = 0; QUIZ_QUESTIONS.forEach((q, i) => { if (state.quizAnswers[i] !== undefined) { an++; if (state.quizAnswers[i] === q.ans) sc++; } });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + an + '/' + QUIZ_QUESTIONS.length + ' • Score: <strong style="color:var(--cyan);">' + sc + '/' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-rq" class="icon-btn" type="button">Reset</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const pk = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((o, oi) => { let c = 'quiz-opt'; if (pk !== undefined) { if (oi === q.ans) c += ' correct'; else if (oi === pk) c += ' wrong'; } html += '<button class="' + c + '" data-qi="' + qi + '" data-oi="' + oi + '" type="button">' + o + '</button>'; });
+        html += '</div>' + (pk !== undefined ? '<div class="quiz-feedback">' + (pk === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>' : '') + '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((b) => b.addEventListener('click', () => { state.quizAnswers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10); renderGuide(); }));
+      document.getElementById('btn-rq').addEventListener('click', () => { state.quizAnswers = {}; renderGuide(); });
+    }
+  }
+
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight; if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2)); renderer.setSize(w, h, false); applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot); handleResize();
+
+  let expSm = 0, lastTs = performance.now(), sec = 0, rafId = null;
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000); lastTs = now; sec += dt;
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) { if (state.loop) state.time = 0.0; else { state.time = 1.0; state.playing = false; updatePlay(); } }
+      state.rake = Math.round(state.time * 90); state.dirty = true; syncUI();
+    }
+    const tExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(tExp - expSm) > 0.002) { expSm += (tExp - expSm) * Math.min(1, dt * 7); state.dirty = true; } else if (expSm !== tExp) { expSm = tExp; state.dirty = true; }
+    if (state.dirty) { computeLinearMath(); updateStrataBlock(expSm); updateOverlays(); state.dirty = false; }
+    updateLinearFlow(sec);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+    updateCameraTransform(false); renderer.render(scene, camera); updateLabels();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } } else { lastTs = performance.now(); if (rafId === null) rafId = requestAnimationFrame(animate); } });
+
+  document.getElementById('btn-copy-linear').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const txt = 'Linear (' + FEATURES[state.feat].title + '): Plunge->Trend ' + basis.plungeDeg.toFixed(1) + '°->' + pad3(basis.trendAz) + ' ' + compassQuad(basis.trendAz) + ' | Rake ρ=' + state.rake + '° in Host ' + pad3(state.strike) + '/' + state.dip + '°';
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+    btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+  });
+  computeLinearMath(); syncUI(); updateCameraTransform(true); updateStrataBlock(0); updateOverlays();
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
