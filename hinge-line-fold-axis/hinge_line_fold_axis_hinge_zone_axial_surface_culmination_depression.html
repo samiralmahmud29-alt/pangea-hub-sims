@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Structural Geology Lab — Hinge Line, Fold Axis, Hinge Zone, Axial Surface, Culmination &amp; Depression</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-hi: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #0b1120;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 38%, #162033 0%, #0b1120 74%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* 3D Floating Pill Labels */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 5;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  }
+  .geo-label:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+    z-index: 9;
+  }
+  .geo-label.spotlight {
+    border-color: var(--cyan);
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.38), 0 6px 20px rgba(0, 0, 0, 0.5);
+    z-index: 10;
+  }
+  .geo-label.amber.spotlight {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.38), 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+  .geo-label.dimmed { opacity: 0.24; }
+  .geo-label .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    flex-shrink: 0;
+  }
+  .geo-label.amber .dot {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+
+  /* Glassmorphism Desktop Panels */
+  .hud-panel {
+    position: absolute;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    z-index: 20;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: grab;
+  }
+  .panel-header:active { cursor: grabbing; }
+  .panel-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .lab-badge {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    font-size: 10.5px;
+    color: var(--muted);
+    display: block;
+    margin-top: 1px;
+  }
+  .panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.65);
+    color: var(--text);
+    border-radius: 8px;
+    height: 26px;
+    min-width: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .icon-btn:hover {
+    background: rgba(51, 65, 85, 0.85);
+    border-color: var(--border-hi);
+  }
+  .icon-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .icon-btn.amber-active {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .panel-body {
+    padding: 10px 12px 12px;
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .hud-panel.collapsed .panel-body { display: none; }
+  .hud-panel.collapsed .panel-header { border-bottom: none; }
+
+  #panel-info { top: 14px; left: 14px; width: 292px; }
+  #panel-controls { top: 14px; right: 14px; width: 296px; }
+
+  /* Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Study Spotlight Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 9px;
+    padding: 9px 10px;
+    margin-bottom: 9px;
+  }
+  .study-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .study-term {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cyan);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .study-term.amber { color: var(--amber); }
+  .dim-badge {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--cyan);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+  }
+  .study-def {
+    font-size: 11.5px;
+    color: #e2e8f0;
+    margin: 0 0 5px;
+    line-height: 1.44;
+  }
+  .study-math {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--cyan);
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 6px;
+    padding: 4px 7px;
+    margin-bottom: 5px;
+  }
+  .study-tip {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin: 0;
+    padding-top: 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .study-tip strong { color: var(--amber); font-weight: 600; }
+
+  /* Stratigraphy Legend */
+  .strata-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .strata-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .strata-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 11px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 700;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+  .seg-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    color: var(--cyan);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+
+  .slider-row { margin-bottom: 8px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 3px;
+  }
+  .slider-name { font-size: 11.5px; font-weight: 500; color: #e2e8f0; }
+  .slider-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    cursor: pointer;
+  }
+
+  /* 6-Element Study Grid */
+  .anatomy-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .anat-pill {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.65);
+    color: #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+  .anat-pill:hover { border-color: var(--border-hi); color: var(--text); }
+  .anat-pill.selected {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--cyan);
+    color: var(--text);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.18);
+  }
+  .anat-pill.amber.selected {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: var(--amber);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.18);
+  }
+  .anat-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cyan);
+    flex-shrink: 0;
+  }
+  .anat-pill.amber .anat-dot { background: var(--amber); }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    max-width: calc(100% - 28px);
+  }
+  .timeline-scrub-wrap { display: flex; align-items: center; gap: 8px; width: 210px; }
+  .time-readout {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cyan);
+    min-width: 58px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hide UI Restore */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 40;
+    display: none;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-hi);
+    color: var(--cyan);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+  .ui-hidden .hud-panel,
+  .ui-hidden #timeline-bar,
+  .ui-hidden #mobile-topbar,
+  .ui-hidden #mobile-minipill,
+  .ui-hidden #mobile-drawer { display: none !important; }
+  .ui-hidden #restore-ui-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Mobile / Small Embed UI */
+  #mobile-topbar {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 36px;
+    padding: 0 8px;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 25;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .mobile-title {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text);
+    border-radius: 7px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    cursor: pointer;
+  }
+  .m-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  #mobile-minipill {
+    display: none;
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 8px;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+
+  #mobile-drawer {
+    display: none;
+    position: absolute;
+    left: 8px; right: 8px; bottom: 52px;
+    max-height: 45%;
+    z-index: 26;
+    background: var(--glass-strong);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .drawer-title { font-size: 12px; font-weight: 700; color: var(--cyan); }
+  .drawer-body { padding: 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(2, 6, 23, 0.74);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 630px;
+    max-height: 88%;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid var(--border-hi);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.6);
+  }
+  .modal-body {
+    padding: 14px 16px 18px;
+    overflow-y: auto;
+    line-height: 1.55;
+    font-size: 12.5px;
+    color: #e2e8f0;
+  }
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .guide-item {
+    background: rgba(30, 41, 59, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 10px;
+  }
+  .guide-item h4 {
+    margin: 0 0 4px;
+    font-size: 12px;
+    color: var(--cyan);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .guide-item.amber h4 { color: var(--amber); }
+  .guide-item p { margin: 0; font-size: 11.5px; color: #cbd5e1; }
+
+  .exp-box {
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 9px;
+    padding: 10px 12px;
+    margin-top: 8px;
+  }
+  .exp-box h4 { margin: 0 0 6px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 5px; font-size: 11.8px; }
+
+  .quiz-q {
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    margin-bottom: 10px;
+  }
+  .quiz-q-title { font-weight: 700; margin-bottom: 7px; color: var(--text); font-size: 12.5px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    appearance: none;
+    text-align: left;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.7);
+    color: #e2e8f0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); }
+  .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #a7f3d0; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.22); border-color: #ef4444; color: #fecaca; }
+  .quiz-feedback { font-size: 11.5px; margin-top: 6px; color: var(--muted); }
+  .quiz-score-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO & LIVE TELEMETRY -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">Hinge &amp; Axial Geometry</div>
+          <span class="panel-subtitle">Culmination • Depression • Hinge • Axis</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Student Guide & Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <span class="metric-label">Axial Dip</span>
+          <span id="val-dip" class="metric-value">68°</span>
+          <span id="sub-dip" class="metric-sub">Steeply Inclined</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Max Plunge</span>
+          <span id="val-plunge" class="metric-value">15.4°</span>
+          <span id="sub-plunge" class="metric-sub">Gently Plunging</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label">Culm–Dep ΔY</span>
+          <span id="val-relief" class="metric-value">1.45 km</span>
+          <span id="sub-relief" class="metric-sub">Dome–Saddle</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-card-head">
+          <span id="study-term-title" class="study-term"><span>6 Core Hinge &amp; Axial Elements</span></span>
+          <button id="btn-clear-spotlight" class="icon-btn" type="button" style="height:20px;font-size:10px;display:none;">Show All</button>
+        </div>
+        <p id="study-term-def" class="study-def">This doubly-plunging anticline shows how curvature concentrates in the <strong>Hinge Zone</strong> around the <strong>Hinge Line</strong>, which undulates between a <strong>Culmination</strong> dome and a <strong>Depression</strong> saddle—contrasting with the straight <strong>Fold Axis</strong>.</p>
+        <div id="study-term-math" class="study-math">Hinge criterion: κ(x) = |y″| / (1 + y′²)^(3/2) is maximized</div>
+        <p id="study-term-tip" class="study-tip"><strong>Study Tip:</strong> Drag <em>Hinge Undulation</em> to <code>0.00×</code> to make the fold cylindrical and watch the Hinge Line align parallel to the straight Fold Axis.</p>
+      </div>
+
+      <div class="section-label"><span>Stratigraphic Order (Law of Superposition)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#5a874b"></span>Topsoil / Crust</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Sandstone (Key Bed)</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Deep Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: INTERACTIVE CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">Controls &amp; 6-Element Study</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Governing Fold Physics</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Hinge Undulation (Doming)</span>
+            <span id="lbl-undul" class="slider-val">1.05×</span>
+          </div>
+          <input id="sl-undul" type="range" min="0" max="1.4" step="0.05" value="1.05">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Axial Surface Dip</span>
+            <span id="lbl-dip" class="slider-val">68°</span>
+          </div>
+          <input id="sl-dip" type="range" min="48" max="90" step="1" value="68">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Fold Amplitude (Shortening)</span>
+            <span id="lbl-amp" class="slider-val">2.15 km</span>
+          </div>
+          <input id="sl-amp" type="range" min="0.8" max="2.8" step="0.05" value="2.15">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Fold Tightness (Curvature)</span>
+            <span id="lbl-tight" class="slider-val">68%</span>
+          </div>
+          <input id="sl-tight" type="range" min="0.3" max="1.0" step="0.02" value="0.68">
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label">
+          <span>Spotlight Any Element</span>
+          <button id="btn-peel" class="icon-btn" type="button" style="height:20px;font-size:10px;">Peel Crust</button>
+        </div>
+        <div id="anatomy-grid-desktop" class="anatomy-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset Simulation">Reset</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.88" aria-label="Geological Time Scrubber">
+      <span id="lbl-time" class="time-readout">10.6 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Hinge &amp; Axial Lab</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">10.6 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Study Guide — Hinge &amp; Axial Geometry</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">6 Core Concepts &amp; Experiments</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. TEXTBOOK METADATA FOR ALL 6 REQUIRED ELEMENTS
+     ========================================================= */
+  const ELEMENTS = [
+    {
+      id: 'hingeLine',
+      short: 'Hinge Line',
+      name: 'Hinge Line',
+      dim: '1D Curve',
+      color: 'cyan',
+      def: 'The continuous line connecting all points of maximum bedding curvature (hinge points) along a single folded sedimentary stratum.',
+      math: 'Locus of κ_max(z) = max |y″| / (1 + y′²)^(3/2) on one bed',
+      tip: 'Notice how the cyan Hinge Line waves upward over the Culmination dome and dips downward into the Depression saddle.'
+    },
+    {
+      id: 'hingeZone',
+      short: 'Hinge Zone',
+      name: 'Hinge Zone',
+      dim: 'Curved Band',
+      color: 'cyan',
+      def: 'The curved portion of a folded layer bracketing the Hinge Line where curvature is concentrated, separating the two relatively planar fold limbs.',
+      math: 'Region where local curvature κ ≥ 52% of κ_max',
+      tip: 'Increase Fold Tightness from 30% to 100% to see bedding curvature tighten into a narrower Hinge Zone.'
+    },
+    {
+      id: 'foldAxis',
+      short: 'Fold Axis',
+      name: 'Fold Axis',
+      dim: 'Straight Line',
+      color: 'cyan',
+      def: 'The straight geometric generator line (or local straight tangent line to the hinge) that, moved parallel to itself, describes a cylindrical fold.',
+      math: 'Straight directional vector defined by Trend & Plunge (β)',
+      tip: 'Classic exam contrast: a Fold Axis is ALWAYS straight, while a Hinge Line can curve in 3D on non-cylindrical folds!'
+    },
+    {
+      id: 'axialSurface',
+      short: 'Axial Surface',
+      name: 'Axial Surface (Axial Plane)',
+      dim: '2D Surface',
+      color: 'cyan',
+      def: 'The 2D surface connecting the Hinge Lines of all successive folded strata vertically through the 3D stratigraphic stack.',
+      math: 'Connects Hinge Lines from Bedrock (oldest) → Crust (youngest)',
+      tip: 'Switch to Exploded view and drag Axial Surface Dip (48°–90°) to see the plane slice through every layer’s hinge.'
+    },
+    {
+      id: 'culmination',
+      short: 'Culmination Point',
+      name: 'Culmination Point',
+      dim: '0D Dome Max',
+      color: 'amber',
+      def: 'The highest structural point (local elevation maximum) along an undulating anticlinal Hinge Line, from which the hinge plunges downward in both directions.',
+      math: 'Along hinge: dy/dz = 0 and d²y/dz² < 0 (outward plunges)',
+      tip: 'Anticlinal culminations create four-way structural dome closures—classic natural traps for oil, gas, and groundwater.'
+    },
+    {
+      id: 'depression',
+      short: 'Depression Point',
+      name: 'Depression Point',
+      dim: '0D Saddle Min',
+      color: 'cyan',
+      def: 'The lowest structural point (local elevation minimum / saddle) along an undulating anticlinal Hinge Line, toward which the hinge plunges inward from both sides.',
+      math: 'Along hinge: dy/dz = 0 and d²y/dz² > 0 (inward plunges)',
+      tip: 'Increase Hinge Undulation to deepen the saddle at the Depression Point and observe Culm–Dep ΔY increase live.'
+    }
+  ];
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. What defines a Hinge Line on a folded sedimentary layer?',
+      opts: [
+        'The line connecting all points of maximum curvature along a single folded bed',
+        'Always a straight horizontal line above the fold',
+        'The flattest boundary between two rock formations',
+        'The vertical edge of a geological map'
+      ],
+      ans: 0,
+      exp: 'A Hinge Line traces the locus of maximum curvature (hinge points) along a single folded stratum.'
+    },
+    {
+      q: '2. How does a Fold Axis differ from a Hinge Line on a doubly-plunging (non-cylindrical) fold?',
+      opts: [
+        'A Fold Axis is curved while a Hinge Line is always straight',
+        'A Fold Axis is a straight directional line (generator/local tangent), whereas a Hinge Line lies on the bed and can curve through culminations and depressions',
+        'They are strictly identical in every 3D fold',
+        'A Fold Axis only connects synclinal troughs'
+      ],
+      ans: 1,
+      exp: 'A Fold Axis is an abstract straight line defined by trend and plunge; on non-cylindrical folds, the physical Hinge Line curves in 3D.'
+    },
+    {
+      q: '3. Which structural feature is a local elevation maximum along an undulating hinge line where the hinge plunges away in both directions?',
+      opts: [
+        'Depression Point',
+        'Inflection Point',
+        'Culmination Point',
+        'Axial Trace'
+      ],
+      ans: 2,
+      exp: 'A Culmination Point is the structural high (dome crest) along an undulating hinge line, with plunges radiating outward.'
+    },
+    {
+      q: '4. What is the Axial Surface of a folded stratigraphic sequence?',
+      opts: [
+        'The surface connecting the Hinge Lines of successive folded layers through the rock stack',
+        'The top vegetated surface of the Earth',
+        'The horizontal sea-level datum plane',
+        'The boundary between the Hinge Zone and one limb'
+      ],
+      ans: 0,
+      exp: 'The Axial Surface (axial plane when planar) joins the hinge lines of every layer from deep bedrock up to the youngest folded bed.'
+    },
+    {
+      q: '5. What happens to the Depression Point and Culmination Point when you slide Hinge Undulation to 0.00×?',
+      opts: [
+        'They grow twice as steep',
+        'The fold becomes cylindrical with a horizontal Hinge Line (0° plunge) and 0.00 km Culm–Dep relief',
+        'The Axial Surface disappears completely',
+        'The Hinge Zone turns into a fault'
+      ],
+      ans: 1,
+      exp: 'At 0.00× undulation, the fold is cylindrical and horizontal: the Hinge Line straightens out parallel to the Fold Axis with zero dome-saddle relief.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    undulation: 1.05,   // 0.0 - 1.4
+    axialDip: 68,       // 48° - 90°
+    amplitude: 2.15,    // 0.8 - 2.8 km
+    tightness: 0.68,    // 0.3 - 1.0
+    time: 0.88,         // 0 - 1 (maps to 0 - 12.0 Myr)
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',    // 'lab' | 'exploded' | 'studio'
+    peelCrust: false,
+    showLabels: true,
+    spotlight: null,
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 12.0;
+  const BLOCK_W = 13.6;
+  const BLOCK_L = 15.6;
+  const KEY_BED_IDX = 3; // Sandstone top
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) {
+    state.showLabels = false;
+  }
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  // Brand-Locked 3-Point Lighting Rig
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 60;
+  keyLight.shadow.camera.left = -16;
+  keyLight.shadow.camera.right = 16;
+  keyLight.shadow.camera.top = 16;
+  keyLight.shadow.camera.bottom = -16;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  // Dark shadow-receiving studio plane
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -4.7;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const gridHelper = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  gridHelper.position.y = -4.68;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.45;
+  scene.add(gridHelper);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + TOUCH CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.4, 0),
+    theta: 0.78,
+    phi: 1.02,
+    radius: 24.5,
+    tTheta: 0.78,
+    tPhi: 1.02,
+    tRadius: 24.5,
+    minR: 11,
+    maxR: 48,
+    baseRadius: 24.5,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (24.5 + (1.1 - aspect) * 18.5) : 24.5;
+    camCtrl.baseRadius = Math.min(42, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX;
+      camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        const scale = camCtrl.prevPinch / Math.max(dist, 1);
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * scale));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist;
+      camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX;
+      const dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX;
+      camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) {
+        panTarget(dx * 0.02, dy * 0.02);
+      } else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.22, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. GOVERNING FOLD PHYSICS & CURVATURE / HINGE CALCULUS
+     ========================================================= */
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock', yBot: -3.85, yTop: -2.60, color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',    yBot: -2.60, yTop: -1.60, color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',        yBot: -1.60, yTop: -0.68, color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Sandstone',    yBot: -0.68, yTop:  0.28, color: 0xb8895a, color2: 0xc99b63, topColor: 0xd9b382 },
+    { name: 'Topsoil/Crust',yBot:  0.28, yTop:  0.94, color: 0x6b4f35, color2: 0x5c422c, topColor: 0x578449 }
+  ];
+
+  function easeFold(t) {
+    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  }
+
+  function hash2(x, z) {
+    const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  // Doubly-plunging longitudinal undulation:
+  // Culmination Peak at z = -2.75 (+1.0), Depression Saddle at z = +2.75 (-1.0), rising again toward z = +7.8
+  function undulationWave(z) {
+    return Math.cos((2 * Math.PI * (z + 2.75)) / 11.0);
+  }
+
+  function evalElevation(x, z, y0, explodeOffset) {
+    const progress = 0.08 + 0.92 * easeFold(state.time);
+    const tiltRad = (90 - state.axialDip) * Math.PI / 180;
+    const tanTilt = Math.tan(tiltRad);
+
+    // Axial surface trace shifts laterally with stratigraphic height y0
+    const xAxial = (y0 - (-0.8)) * tanTilt;
+    const u = x - xAxial;
+
+    // Fold wavelength sigma controlled by Tightness
+    const sigma = 3.25 - state.tightness * 1.48;
+    const undulFactor = 1.0 + 0.36 * state.undulation * undulationWave(z);
+    const amp = state.amplitude * progress * undulFactor;
+
+    const foldArch = amp * Math.exp(-(u * u) / (2 * sigma * sigma));
+    return y0 + foldArch + (explodeOffset || 0);
+  }
+
+  // Solves exact Hinge Point (maximum anticlinal curvature kappa) & Hinge Zone bounds (kappa >= 0.52 * kappa_max)
+  function solveHingeSlice(z, y0, explodeOffset) {
+    const samples = 96;
+    const xMin = -BLOCK_W * 0.45;
+    const xMax = BLOCK_W * 0.45;
+    const dx = (xMax - xMin) / samples;
+
+    const ys = new Float32Array(samples + 1);
+    for (let i = 0; i <= samples; i++) {
+      ys[i] = evalElevation(xMin + i * dx, z, y0, explodeOffset);
+    }
+
+    const kappas = new Float32Array(samples + 1);
+    let bestK = -1e9, hingeIdx = Math.floor(samples / 2);
+    for (let i = 1; i < samples; i++) {
+      const yp = (ys[i + 1] - ys[i - 1]) / (2 * dx);
+      const ypp = (ys[i + 1] - 2 * ys[i] + ys[i - 1]) / (dx * dx);
+      const k = -ypp / Math.pow(1 + yp * yp, 1.5);
+      kappas[i] = k;
+      if (k > bestK) { bestK = k; hingeIdx = i; }
+    }
+
+    const hingeX = xMin + hingeIdx * dx;
+    const hingeY = ys[hingeIdx];
+
+    // Hinge Zone: contiguous region around hingeIdx where curvature >= 0.52 * bestK
+    const thresh = bestK * 0.52;
+    let hzLeft = hingeX - 0.85;
+    let hzRight = hingeX + 0.85;
+    for (let i = hingeIdx; i >= 1; i--) {
+      if (kappas[i] < thresh) { hzLeft = xMin + i * dx; break; }
+    }
+    for (let i = hingeIdx; i < samples; i++) {
+      if (kappas[i] < thresh) { hzRight = xMin + i * dx; break; }
+    }
+
+    return { hingeX, hingeY, hzLeft, hzRight, maxK: bestK };
+  }
+
+  /* =========================================================
+     6. WATERTIGHT SOLID VOLUMETRIC 3D STRATA BUILDER
+     ========================================================= */
+  const NX = isCompactViewport() ? 38 : 54;
+  const NZ = isCompactViewport() ? 36 : 48;
+
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NX + 1) * (NZ + 1);
+    const botVerts = (NX + 1) * (NZ + 1);
+    const frontVerts = (NX + 1) * 2;
+    const backVerts = (NX + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTemp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    // Top surface (+Y)
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const a = offTop + iz * (NX + 1) + ix, b = a + 1;
+        const c = a + (NX + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let ix = 0; ix <= NX; ix++) {
+        const idx = offTop + iz * (NX + 1) + ix;
+        cTemp.copy(cTop);
+        if (layerIdx === 4) {
+          cTemp.setHex(0x4f7942).lerp(new THREE.Color(0x6b9b59), 0.32 + hash2(ix * 0.3, iz * 0.3) * 0.56);
+        } else {
+          cTemp.offsetHSL(0, 0, (hash2(ix * 0.7, iz * 0.7) - 0.5) * 0.07);
+        }
+        colors[idx * 3] = cTemp.r; colors[idx * 3 + 1] = cTemp.g; colors[idx * 3 + 2] = cTemp.b;
+      }
+    }
+
+    // Bottom surface (-Y)
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const a = offBot + iz * (NX + 1) + ix, b = a + 1;
+        const c = a + (NX + 1), d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTemp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTemp.r; colors[idx * 3 + 1] = cTemp.g; colors[idx * 3 + 2] = cTemp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.06;
+        cTemp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTemp.r; colors[tIdx * 3 + 1] = cTemp.g; colors[tIdx * 3 + 2] = cTemp.b;
+        cTemp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTemp.r; colors[bIdx * 3 + 1] = cTemp.g; colors[bIdx * 3 + 2] = cTemp.b;
+      }
+    }
+    buildWall(offFront, NX, false);
+    buildWall(offBack, NX, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: layerIdx === 4 ? 0.88 : 0.78,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+      transparent: layerIdx === 4,
+      opacity: 1.0
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) {
+    strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+  }
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfW = BLOCK_W * 0.5;
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      const pos = st.geo.attributes.position.array;
+      const expY = (s - 2) * 1.45 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let ix = 0; ix <= NX; ix++) {
+          const x = -halfW + (ix / NX) * BLOCK_W;
+          const yT = evalElevation(x, z, st.def.yTop, expY);
+          const yB = s === 0 ? (-4.05 + expY) : evalElevation(x, z, st.def.yBot, expY);
+
+          const iT = (offTop + iz * (NX + 1) + ix) * 3;
+          pos[iT] = x; pos[iT + 1] = yT; pos[iT + 2] = z;
+
+          const iB = (offBot + iz * (NX + 1) + ix) * 3;
+          pos[iB] = x; pos[iB + 1] = yB; pos[iB + 2] = z;
+
+          if (iz === NZ) {
+            const wT = (offFront + ix * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + ix * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (ix === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+          if (ix === NX) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = x; pos[wT + 1] = yT; pos[wT + 2] = z;
+            pos[wB] = x; pos[wB + 1] = yB; pos[wB + 2] = z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. STYLIZED SURFACE VEGETATION (InstancedMesh)
+     ========================================================= */
+  const TREE_COUNT = isCompactViewport() ? 30 : 48;
+  const treeSeeds = [];
+  for (let i = 0; i < TREE_COUNT; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const rx = side * (2.8 + hash2(i * 1.7, 3.1) * (BLOCK_W * 0.44 - 2.8));
+    const rz = (hash2(i * 2.9, 7.3) - 0.5) * (BLOCK_L - 1.5);
+    treeSeeds.push({ x: rx, z: rz, scale: 0.55 + hash2(i * 4.1, 1.9) * 0.62 });
+  }
+
+  const foliageGeo = new THREE.ConeGeometry(0.32, 0.85, 6);
+  foliageGeo.translate(0, 0.52, 0);
+  const treeMesh = new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0x3a5f32, roughness: 0.9 }), TREE_COUNT);
+  treeMesh.castShadow = true;
+  treeMesh.receiveShadow = true;
+
+  const trunkGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.28, 5);
+  trunkGeo.translate(0, 0.14, 0);
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.95 }), TREE_COUNT);
+
+  const treeGroup = new THREE.Group();
+  treeGroup.add(treeMesh, trunkMesh);
+  scene.add(treeGroup);
+
+  const dummyObj = new THREE.Object3D();
+  function updateTrees(explodeFactor) {
+    const show = !state.peelCrust && explodeFactor < 0.12;
+    treeGroup.visible = show;
+    if (!show) return;
+    const topY0 = STRATA_DEF[4].yTop;
+    const expY = (4 - 2) * 1.45 * explodeFactor;
+    for (let i = 0; i < TREE_COUNT; i++) {
+      const t = treeSeeds[i];
+      dummyObj.position.set(t.x, evalElevation(t.x, t.z, topY0, expY) - 0.04, t.z);
+      dummyObj.scale.setScalar(t.scale);
+      dummyObj.rotation.set(0, i * 1.3, 0);
+      dummyObj.updateMatrix();
+      treeMesh.setMatrixAt(i, dummyObj.matrix);
+      trunkMesh.setMatrixAt(i, dummyObj.matrix);
+    }
+    treeMesh.instanceMatrix.needsUpdate = true;
+    trunkMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /* =========================================================
+     8. ALL 6 HINGE & AXIAL 3D OVERLAYS (IN-PLACE UPDATES)
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+  const ANAT_NZ = 44;
+
+  function createTube(segments, radius, colorHex, emissiveInt) {
+    const radial = 6;
+    const pos = new Float32Array((segments + 1) * radial * 3);
+    const indices = [];
+    for (let i = 0; i < segments; i++) {
+      for (let r = 0; r < radial; r++) {
+        const rn = (r + 1) % radial;
+        const a = i * radial + r, b = i * radial + rn;
+        const c = (i + 1) * radial + r, d = (i + 1) * radial + rn;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(indices);
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: emissiveInt || 0.85,
+      roughness: 0.22,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.98
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    overlayGroup.add(mesh);
+    return { mesh, geo, mat, segments, radial, radius };
+  }
+
+  function updateTube(tube, pts) {
+    const pos = tube.geo.attributes.position.array;
+    const up = new THREE.Vector3(0, 1, 0);
+    const tang = new THREE.Vector3(), n1 = new THREE.Vector3(), n2 = new THREE.Vector3();
+    for (let i = 0; i <= tube.segments; i++) {
+      const p = pts[i];
+      const pPrev = pts[Math.max(0, i - 1)];
+      const pNext = pts[Math.min(tube.segments, i + 1)];
+      tang.subVectors(pNext, pPrev).normalize();
+      if (Math.abs(tang.dot(up)) > 0.95) n1.set(1, 0, 0);
+      else n1.crossVectors(tang, up).normalize();
+      n2.crossVectors(tang, n1).normalize();
+      for (let r = 0; r < tube.radial; r++) {
+        const ang = (r / tube.radial) * Math.PI * 2;
+        const c = Math.cos(ang) * tube.radius, s = Math.sin(ang) * tube.radius;
+        const idx = (i * tube.radial + r) * 3;
+        pos[idx]     = p.x + n1.x * c + n2.x * s;
+        pos[idx + 1] = p.y + n1.y * c + n2.y * s;
+        pos[idx + 2] = p.z + n1.z * c + n2.z * s;
+      }
+    }
+    tube.geo.attributes.position.needsUpdate = true;
+    tube.geo.computeVertexNormals();
+  }
+
+  // 1. Primary Hinge Line + 4 Sub-layer Hinge Lines (shown in Exploded / Peel)
+  const mainHingeLine = createTube(ANAT_NZ, 0.105, 0x38bdf8, 0.92);
+  const subHingeLines = [0, 1, 2, 3].map(() => createTube(ANAT_NZ, 0.055, 0x7dd3fc, 0.65));
+
+  // 2. Draped Hinge Zone Ribbon + Crisp Left/Right Curvature-Boundary Rails
+  const HZ_NX = 12;
+  const hzPos = new Float32Array((ANAT_NZ + 1) * (HZ_NX + 1) * 3);
+  const hzIdx = [];
+  for (let iz = 0; iz < ANAT_NZ; iz++) {
+    for (let ix = 0; ix < HZ_NX; ix++) {
+      const a = iz * (HZ_NX + 1) + ix, b = a + 1;
+      const c = a + (HZ_NX + 1), d = c + 1;
+      hzIdx.push(a, c, b, b, c, d);
+    }
+  }
+  const hzGeo = new THREE.BufferGeometry();
+  hzGeo.setAttribute('position', new THREE.BufferAttribute(hzPos, 3));
+  hzGeo.setIndex(hzIdx);
+  const hzMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.48,
+    transparent: true,
+    opacity: 0.34,
+    roughness: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const hingeZoneMesh = new THREE.Mesh(hzGeo, hzMat);
+  overlayGroup.add(hingeZoneMesh);
+
+  const hzEdgeLPos = new Float32Array((ANAT_NZ + 1) * 3);
+  const hzEdgeRPos = new Float32Array((ANAT_NZ + 1) * 3);
+  const hzEdgeLGeo = new THREE.BufferGeometry(); hzEdgeLGeo.setAttribute('position', new THREE.BufferAttribute(hzEdgeLPos, 3));
+  const hzEdgeRGeo = new THREE.BufferGeometry(); hzEdgeRGeo.setAttribute('position', new THREE.BufferAttribute(hzEdgeRPos, 3));
+  const hzEdgeMat = new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+  const hzEdgeL = new THREE.Line(hzEdgeLGeo, hzEdgeMat);
+  const hzEdgeR = new THREE.Line(hzEdgeRGeo, hzEdgeMat);
+  overlayGroup.add(hzEdgeL, hzEdgeR);
+
+  // 3. Straight Fold Axis (white-cyan tube) + Horizontal Plunge Reference Line + Plunge Sector Wedge
+  const foldAxisTube = createTube(12, 0.068, 0xf0f9ff, 0.95);
+
+  const plungeRefPos = new Float32Array(6);
+  const plungeRefGeo = new THREE.BufferGeometry();
+  plungeRefGeo.setAttribute('position', new THREE.BufferAttribute(plungeRefPos, 3));
+  const plungeRefMat = new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.28, gapSize: 0.18, transparent: true, opacity: 0.85 });
+  const plungeRefLine = new THREE.Line(plungeRefGeo, plungeRefMat);
+  overlayGroup.add(plungeRefLine);
+
+  const wedgePos = new Float32Array(9);
+  const wedgeGeo = new THREE.BufferGeometry();
+  wedgeGeo.setAttribute('position', new THREE.BufferAttribute(wedgePos, 3));
+  const wedgeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+  const plungeWedge = new THREE.Mesh(wedgeGeo, wedgeMat);
+  overlayGroup.add(plungeWedge);
+
+  // 4. Axial Surface (2D translucent cyan glass plane connecting Hinge Lines across all 5 strata)
+  const AX_NY = 6;
+  const axPos = new Float32Array((ANAT_NZ + 1) * (AX_NY + 1) * 3);
+  const axIdx = [];
+  for (let iz = 0; iz < ANAT_NZ; iz++) {
+    for (let iy = 0; iy < AX_NY; iy++) {
+      const a = iz * (AX_NY + 1) + iy, b = a + 1;
+      const c = a + (AX_NY + 1), d = c + 1;
+      axIdx.push(a, c, b, b, c, d);
+    }
+  }
+  const axGeo = new THREE.BufferGeometry();
+  axGeo.setAttribute('position', new THREE.BufferAttribute(axPos, 3));
+  axGeo.setIndex(axIdx);
+  const axMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.28,
+    transparent: true,
+    opacity: 0.26,
+    roughness: 0.18,
+    metalness: 0.1,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const axialPlaneMesh = new THREE.Mesh(axGeo, axMat);
+  overlayGroup.add(axialPlaneMesh);
+
+  const axBorderPos = new Float32Array((ANAT_NZ * 2 + AX_NY * 2 + 1) * 3);
+  const axBorderGeo = new THREE.BufferGeometry();
+  axBorderGeo.setAttribute('position', new THREE.BufferAttribute(axBorderPos, 3));
+  const axBorderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 });
+  const axialPlaneBorder = new THREE.Line(axBorderGeo, axBorderMat);
+  overlayGroup.add(axialPlaneBorder);
+
+  // Stacked front-cutaway hinge dots on every stratum so students see Axial Surface slicing every hinge!
+  const stackHingeDots = STRATA_DEF.map((_, idx) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(idx === KEY_BED_IDX ? 0.15 : 0.125, 14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.95 })
+    );
+    overlayGroup.add(m);
+    return m;
+  });
+
+  // 5 & 6. Culmination Point (Amber Dome High) & Depression Point (Cyan Saddle Low) Markers
+  function createPointMarker(colorHex, size) {
+    const group = new THREE.Group();
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: colorHex,
+      emissiveIntensity: 1.3,
+      roughness: 0.18
+    });
+    const core = new THREE.Mesh(new THREE.SphereGeometry(size, 20, 20), coreMat);
+    const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(size * 1.42, size * 1.92, 28), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    group.add(core, ring);
+    overlayGroup.add(group);
+    return { group, coreMat, ring, ringMat };
+  }
+
+  const culminationMarker = createPointMarker(0xf59e0b, 0.27);
+  const depressionMarker  = createPointMarker(0x38bdf8, 0.27);
+
+  /* =========================================================
+     9. SLEEK TECTONIC COMPRESSION STREAMLINES (NO CLUNKY ARROWS)
+     ========================================================= */
+  const STREAM_COUNT = 140;
+  const streamPos = new Float32Array(STREAM_COUNT * 3);
+  const streamCol = new Float32Array(STREAM_COUNT * 3);
+  const streamMeta = [];
+
+  for (let i = 0; i < STREAM_COUNT; i++) {
+    streamMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      phase: hash2(i * 1.13, 5.7),
+      zOff: (hash2(i * 3.7, 2.1) - 0.5) * (BLOCK_L * 0.82),
+      yOff: -1.8 + hash2(i * 5.3, 8.9) * 2.1,
+      speed: 0.22 + hash2(i * 2.3, 4.4) * 0.18
+    });
+    const c = new THREE.Color(0xf59e0b).lerp(new THREE.Color(0xfde68a), hash2(i, 9.1) * 0.45);
+    streamCol[i * 3] = c.r; streamCol[i * 3 + 1] = c.g; streamCol[i * 3 + 2] = c.b;
+  }
+
+  const streamGeo = new THREE.BufferGeometry();
+  streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPos, 3));
+  streamGeo.setAttribute('color', new THREE.BufferAttribute(streamCol, 3));
+  const stressParticles = new THREE.Points(streamGeo, new THREE.PointsMaterial({
+    size: 0.21, vertexColors: true, transparent: true, opacity: 0.74, blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  scene.add(stressParticles);
+
+  function createChevronTrack(sideSign) {
+    const grp = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.40, side: THREE.DoubleSide, depthWrite: false });
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.32); shape.lineTo(0.40, 0); shape.lineTo(0, -0.32);
+    shape.lineTo(0.14, -0.32); shape.lineTo(0.54, 0); shape.lineTo(0.14, 0.32);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const chevrons = [];
+    for (let lane = -1; lane <= 1; lane++) {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(geo, mat);
+        if (sideSign > 0) m.rotation.y = Math.PI;
+        m.userData = { sideSign, lane, k };
+        grp.add(m);
+        chevrons.push(m);
+      }
+    }
+    scene.add(grp);
+    return { grp, chevrons };
+  }
+  const leftChevs = createChevronTrack(-1);
+  const rightChevs = createChevronTrack(1);
+
+  function updateStressVisuals(elapsedSec) {
+    const show = state.viewMode !== 'studio';
+    stressParticles.visible = show;
+    leftChevs.grp.visible = show;
+    rightChevs.grp.visible = show;
+    if (!show) return;
+    const halfW = BLOCK_W * 0.5;
+    for (let i = 0; i < STREAM_COUNT; i++) {
+      const m = streamMeta[i];
+      const u = (m.phase + elapsedSec * m.speed) % 1;
+      streamPos[i * 3] = m.side * (halfW + 3.2 * (1 - u) + 0.35);
+      streamPos[i * 3 + 1] = m.yOff + Math.sin(u * Math.PI) * 0.14;
+      streamPos[i * 3 + 2] = m.zOff;
+    }
+    streamGeo.attributes.position.needsUpdate = true;
+
+    const all = leftChevs.chevrons.concat(rightChevs.chevrons);
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      const { sideSign, lane, k } = c.userData;
+      const prog = (elapsedSec * 0.44 + k / 3) % 1;
+      c.position.set(sideSign * (halfW + 3.0 * (1 - prog) + 0.55), -0.95, lane * 4.1);
+      c.scale.setScalar(0.84 + Math.sin(prog * Math.PI) * 0.24);
+    }
+  }
+
+  /* =========================================================
+     10. GEOMETRY SOLVE, LIVE TELEMETRY & 3D LABELS
+     ========================================================= */
+  const labelAnchors = {};
+  const labelDoms = {};
+
+  ELEMENTS.forEach((el) => {
+    labelAnchors[el.id] = new THREE.Vector3();
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'geo-label' + (el.color === 'amber' ? ' amber' : '');
+    btn.innerHTML = '<span class="dot"></span><span>' + el.short + '</span>';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSpotlight(state.spotlight === el.id ? null : el.id);
+    });
+    labelsLayer.appendChild(btn);
+    labelDoms[el.id] = btn;
+  });
+
+  const hingePts = Array.from({ length: ANAT_NZ + 1 }, () => new THREE.Vector3());
+  const subHingePts = [0, 1, 2, 3].map(() => Array.from({ length: ANAT_NZ + 1 }, () => new THREE.Vector3()));
+  const axisPts = Array.from({ length: 13 }, () => new THREE.Vector3());
+
+  const telemetry = {
+    axialDipDeg: 68,
+    maxPlungeDeg: 15.4,
+    culmDepReliefKm: 1.45
+  };
+
+  function updateAllOverlaysAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    const useKeyBed = state.peelCrust || explodeFactor > 0.12;
+    const refLayerIdx = useKeyBed ? KEY_BED_IDX : 4;
+    const refY0 = STRATA_DEF[refLayerIdx].yTop;
+    const refExpY = (refLayerIdx - 2) * 1.45 * explodeFactor;
+    const botExpY = (0 - 2) * 1.45 * explodeFactor;
+
+    const topSlices = [];
+    const botSlices = [];
+    let culmIdx = 14, culmY = -1e9;
+    let depIdx = 30, depY = 1e9;
+
+    for (let iz = 0; iz <= ANAT_NZ; iz++) {
+      const z = -halfL + (iz / ANAT_NZ) * BLOCK_L;
+      const slTop = solveHingeSlice(z, refY0, refExpY);
+      const slBot = solveHingeSlice(z, STRATA_DEF[0].yTop, botExpY);
+      topSlices.push({ z, ...slTop });
+      botSlices.push({ z, ...slBot });
+
+      hingePts[iz].set(slTop.hingeX, slTop.hingeY + 0.085, z);
+
+      if (iz >= 4 && iz <= ANAT_NZ - 4) {
+        if (slTop.hingeY > culmY) { culmY = slTop.hingeY; culmIdx = iz; }
+        if (slTop.hingeY < depY)  { depY = slTop.hingeY;  depIdx = iz; }
+      }
+    }
+
+    // 1. Update Main Hinge Line & Sub-layer Hinge Lines
+    updateTube(mainHingeLine, hingePts);
+    const showSubs = explodeFactor > 0.08 || state.peelCrust || state.spotlight === 'axialSurface';
+    for (let l = 0; l < 4; l++) {
+      subHingeLines[l].mesh.visible = showSubs && !(useKeyBed && l === KEY_BED_IDX);
+      if (subHingeLines[l].mesh.visible) {
+        const y0 = STRATA_DEF[l].yTop;
+        const expY = (l - 2) * 1.45 * explodeFactor;
+        for (let iz = 0; iz <= ANAT_NZ; iz++) {
+          const z = -halfL + (iz / ANAT_NZ) * BLOCK_L;
+          const sl = solveHingeSlice(z, y0, expY);
+          subHingePts[l][iz].set(sl.hingeX, sl.hingeY + 0.06, z);
+        }
+        updateTube(subHingeLines[l], subHingePts[l]);
+      }
+    }
+
+    // 2. Update Draped Hinge Zone Ribbon & Left/Right Boundary Rails
+    for (let iz = 0; iz <= ANAT_NZ; iz++) {
+      const sl = topSlices[iz];
+      for (let ix = 0; ix <= HZ_NX; ix++) {
+        const f = ix / HZ_NX;
+        const x = sl.hzLeft + f * (sl.hzRight - sl.hzLeft);
+        const y = evalElevation(x, sl.z, refY0, refExpY) + 0.055;
+        const idx = (iz * (HZ_NX + 1) + ix) * 3;
+        hzPos[idx] = x; hzPos[idx + 1] = y; hzPos[idx + 2] = sl.z;
+
+        if (ix === 0) {
+          hzEdgeLPos[iz * 3] = x; hzEdgeLPos[iz * 3 + 1] = y + 0.02; hzEdgeLPos[iz * 3 + 2] = sl.z;
+        } else if (ix === HZ_NX) {
+          hzEdgeRPos[iz * 3] = x; hzEdgeRPos[iz * 3 + 1] = y + 0.02; hzEdgeRPos[iz * 3 + 2] = sl.z;
+        }
+      }
+    }
+    hzGeo.attributes.position.needsUpdate = true;
+    hzGeo.computeVertexNormals();
+    hzEdgeLGeo.attributes.position.needsUpdate = true;
+    hzEdgeRGeo.attributes.position.needsUpdate = true;
+
+    // 3. Update Axial Surface Plane directly from top & bottom solved Hinge Lines
+    const topExtra = 1.75;
+    for (let iz = 0; iz <= ANAT_NZ; iz++) {
+      const t = topSlices[iz], b = botSlices[iz];
+      const dy = Math.max(0.01, t.hingeY - b.hingeY);
+      const slopeX = (t.hingeX - b.hingeX) / dy;
+      const yStart = -4.05 + botExpY;
+      const yEnd = t.hingeY + topExtra;
+      for (let iy = 0; iy <= AX_NY; iy++) {
+        const fy = iy / AX_NY;
+        const y = yStart + fy * (yEnd - yStart);
+        const x = t.hingeX + (y - t.hingeY) * slopeX;
+        const idx = (iz * (AX_NY + 1) + iy) * 3;
+        axPos[idx] = x; axPos[idx + 1] = y; axPos[idx + 2] = t.z;
+      }
+    }
+    axGeo.attributes.position.needsUpdate = true;
+    axGeo.computeVertexNormals();
+
+    let bi = 0;
+    const setB = (iz, iy) => {
+      const idx = (iz * (AX_NY + 1) + iy) * 3;
+      axBorderPos[bi++] = axPos[idx]; axBorderPos[bi++] = axPos[idx + 1]; axBorderPos[bi++] = axPos[idx + 2];
+    };
+    for (let iz = 0; iz <= ANAT_NZ; iz++) setB(iz, AX_NY);
+    for (let iy = AX_NY - 1; iy >= 0; iy--) setB(ANAT_NZ, iy);
+    for (let iz = ANAT_NZ - 1; iz >= 0; iz--) setB(iz, 0);
+    for (let iy = 1; iy <= AX_NY; iy++) setB(0, iy);
+    axBorderGeo.attributes.position.needsUpdate = true;
+
+    // Stacked front cutaway hinge dots
+    for (let s = 0; s < STRATA_DEF.length; s++) {
+      const expY = (s - 2) * 1.45 * explodeFactor;
+      const sl = solveHingeSlice(halfL, STRATA_DEF[s].yTop, expY);
+      stackHingeDots[s].position.set(sl.hingeX, sl.hingeY + 0.05, halfL + 0.04);
+      stackHingeDots[s].visible = true;
+    }
+
+    // 4. Update Straight Fold Axis (local straight tangent between Culmination & Depression!)
+    const midIdx = Math.round((culmIdx + depIdx) * 0.5);
+    const pA = hingePts[Math.max(0, midIdx - 2)];
+    const pB = hingePts[Math.min(ANAT_NZ, midIdx + 2)];
+    const axisDir = new THREE.Vector3().subVectors(pB, pA).normalize();
+    const axisOrigin = hingePts[midIdx].clone();
+    axisOrigin.y += 0.28;
+
+    for (let i = 0; i <= 12; i++) {
+      const s = -9.8 + (i / 12) * 19.6;
+      axisPts[i].copy(axisOrigin).addScaledVector(axisDir, s);
+    }
+    updateTube(foldAxisTube, axisPts);
+
+    // Horizontal Plunge Reference & Sector Wedge (shows Plunge Angle beta!)
+    const frontTip = axisPts[12];
+    const horizTip = new THREE.Vector3(frontTip.x, axisOrigin.y, frontTip.z);
+    plungeRefPos[0] = axisOrigin.x; plungeRefPos[1] = axisOrigin.y; plungeRefPos[2] = axisOrigin.z;
+    plungeRefPos[3] = horizTip.x;   plungeRefPos[4] = horizTip.y;   plungeRefPos[5] = horizTip.z;
+    plungeRefGeo.attributes.position.needsUpdate = true;
+    plungeRefLine.computeLineDistances();
+
+    wedgePos[0] = axisOrigin.x; wedgePos[1] = axisOrigin.y; wedgePos[2] = axisOrigin.z;
+    wedgePos[3] = frontTip.x;   wedgePos[4] = frontTip.y;   wedgePos[5] = frontTip.z;
+    wedgePos[6] = horizTip.x;   wedgePos[7] = horizTip.y;   wedgePos[8] = horizTip.z;
+    wedgeGeo.attributes.position.needsUpdate = true;
+
+    // 5 & 6. Update Culmination Point & Depression Point Markers
+    const culmPt = hingePts[culmIdx];
+    const depPt  = hingePts[depIdx];
+    const hasUndul = state.undulation > 0.04;
+    culminationMarker.group.position.set(culmPt.x, culmPt.y + 0.14, culmPt.z);
+    depressionMarker.group.position.set(depPt.x, depPt.y + 0.14, depPt.z);
+    culminationMarker.group.visible = hasUndul;
+    depressionMarker.group.visible = hasUndul;
+
+    // Update 3D Label Anchors (well spaced)
+    const slBack = topSlices[8];
+    const slFront = topSlices[ANAT_NZ - 5];
+    labelAnchors.hingeLine.set(hingePts[Math.floor(ANAT_NZ * 0.56)].x - 0.2, hingePts[Math.floor(ANAT_NZ * 0.56)].y + 0.45, hingePts[Math.floor(ANAT_NZ * 0.56)].z);
+    labelAnchors.hingeZone.set(slFront.hzRight + 0.35, slFront.hingeY + 0.15, slFront.z);
+    labelAnchors.foldAxis.set(axisPts[12].x, axisPts[12].y + 0.55, axisPts[12].z);
+    labelAnchors.axialSurface.set(slBack.hingeX + 0.2, slBack.hingeY + topExtra + 0.2, slBack.z);
+    labelAnchors.culmination.set(culmPt.x, culmPt.y + 0.78, culmPt.z);
+    labelAnchors.depression.set(depPt.x, depPt.y + 0.78, depPt.z);
+
+    // Compute Real Telemetry Metrics from Solved Geometry
+    const midT = topSlices[Math.floor(ANAT_NZ * 0.5)];
+    const midB = botSlices[Math.floor(ANAT_NZ * 0.5)];
+    const dxAx = Math.abs(midT.hingeX - midB.hingeX);
+    const dyAx = Math.max(0.01, midT.hingeY - midB.hingeY);
+    telemetry.axialDipDeg = Math.round(Math.atan2(dyAx, dxAx) * 180 / Math.PI);
+
+    let maxSlopeZ = 0;
+    for (let iz = 1; iz < ANAT_NZ; iz++) {
+      const dz = hingePts[iz + 1].z - hingePts[iz - 1].z;
+      const dy = hingePts[iz + 1].y - hingePts[iz - 1].y;
+      const s = Math.abs(dy / dz);
+      if (s > maxSlopeZ) maxSlopeZ = s;
+    }
+    telemetry.maxPlungeDeg = +(Math.atan(maxSlopeZ) * 180 / Math.PI).toFixed(1);
+    telemetry.culmDepReliefKm = hasUndul ? +Math.max(0, culmY - depY).toFixed(2) : 0.00;
+
+    updateTelemetryDOM();
+    applyVisualVisibility();
+  }
+
+  function applyVisualVisibility() {
+    const isStudio = state.viewMode === 'studio';
+    const sp = state.spotlight;
+    const hasUndul = state.undulation > 0.04;
+
+    const topStratum = strataMeshes[4];
+    if (state.peelCrust) {
+      topStratum.mat.opacity = 0.14;
+      topStratum.mat.depthWrite = false;
+    } else if (sp === 'axialSurface') {
+      topStratum.mat.opacity = 0.44;
+      topStratum.mat.depthWrite = true;
+    } else {
+      topStratum.mat.opacity = 1.0;
+      topStratum.mat.depthWrite = true;
+    }
+
+    const op = (id, baseOp, hiOp) => {
+      if (isStudio && !sp) return baseOp * 0.35;
+      if (!sp) return baseOp;
+      return sp === id ? hiOp : baseOp * 0.16;
+    };
+
+    mainHingeLine.mat.opacity = op('hingeLine', 0.96, 1.0);
+    hzMat.opacity             = op('hingeZone', 0.34, 0.66);
+    hzEdgeMat.opacity         = op('hingeZone', 0.85, 1.0);
+    foldAxisTube.mat.opacity  = op('foldAxis', 0.94, 1.0);
+    plungeRefMat.opacity      = op('foldAxis', 0.80, 1.0);
+    wedgeMat.opacity          = op('foldAxis', 0.24, 0.48);
+    axMat.opacity             = op('axialSurface', 0.26, 0.48);
+    axBorderMat.opacity       = op('axialSurface', 0.88, 1.0);
+
+    const setMarker = (m, id) => {
+      if (!hasUndul) { m.group.visible = false; return; }
+      const o = op(id, 1.0, 1.0);
+      m.group.visible = o > 0.1;
+      m.coreMat.opacity = o;
+      m.coreMat.transparent = o < 0.99;
+      m.ringMat.opacity = o * 0.82;
+      m.group.scale.setScalar(sp === id ? 1.32 : 1.0);
+    };
+    setMarker(culminationMarker, 'culmination');
+    setMarker(depressionMarker, 'depression');
+
+    ELEMENTS.forEach((el) => {
+      labelDoms[el.id].classList.toggle('spotlight', sp === el.id);
+      labelDoms[el.id].classList.toggle('dimmed', !!sp && sp !== el.id);
+    });
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    labelsLayer.style.display = state.showLabels ? 'block' : 'none';
+    if (!state.showLabels) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    const hasUndul = state.undulation > 0.04;
+
+    for (let i = 0; i < ELEMENTS.length; i++) {
+      const el = ELEMENTS[i];
+      const dom = labelDoms[el.id];
+      if (!hasUndul && (el.id === 'culmination' || el.id === 'depression')) {
+        dom.style.display = 'none';
+        continue;
+      }
+      projVec.copy(labelAnchors[el.id]).project(camera);
+      if (projVec.z > 1) { dom.style.display = 'none'; continue; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { dom.style.display = 'none'; continue; }
+      dom.style.display = 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px';
+      dom.style.top = y.toFixed(1) + 'px';
+    }
+  }
+
+  /* =========================================================
+     11. UI WIRING, TELEMETRY, STUDY SPOTLIGHT & MOBILE DRAWER
+     ========================================================= */
+  function classifyAxialDip(d) {
+    if (d >= 85) return 'Upright Fold';
+    if (d >= 60) return 'Steeply Inclined';
+    return 'Moderately Inclined';
+  }
+  function classifyPlunge(p) {
+    if (p < 1.0) return 'Horizontal (Cyl.)';
+    if (p < 15)  return 'Gently Plunging';
+    return 'Moderately Plunging';
+  }
+
+  function updateTelemetryDOM() {
+    const dTxt = telemetry.axialDipDeg + '°';
+    const dSub = classifyAxialDip(telemetry.axialDipDeg);
+    const pTxt = telemetry.maxPlungeDeg.toFixed(1) + '°';
+    const pSub = classifyPlunge(telemetry.maxPlungeDeg);
+    const rTxt = telemetry.culmDepReliefKm.toFixed(2) + ' km';
+    const rSub = telemetry.culmDepReliefKm < 0.05 ? 'Cylindrical (Flat)' : 'Dome–Saddle ΔY';
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-dip', dTxt);    set('sub-dip', dSub);
+    set('val-plunge', pTxt); set('sub-plunge', pSub);
+    set('val-relief', rTxt); set('sub-relief', rSub);
+
+    set('m-val-dip', dTxt);    set('m-sub-dip', dSub);
+    set('m-val-plunge', pTxt); set('m-sub-plunge', pSub);
+    set('m-val-relief', rTxt); set('m-sub-relief', rSub);
+  }
+
+  function buildAnatomyGrid(container) {
+    container.innerHTML = '';
+    ELEMENTS.forEach((el) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'anat-pill' + (el.color === 'amber' ? ' amber' : '') + (state.spotlight === el.id ? ' selected' : '');
+      btn.dataset.termId = el.id;
+      btn.innerHTML = '<span class="anat-dot"></span><span>' + el.short + '</span>';
+      btn.addEventListener('click', () => setSpotlight(state.spotlight === el.id ? null : el.id));
+      container.appendChild(btn);
+    });
+  }
+  buildAnatomyGrid(document.getElementById('anatomy-grid-desktop'));
+
+  function setSpotlight(termId) {
+    state.spotlight = termId;
+    document.querySelectorAll('.anat-pill').forEach((b) => b.classList.toggle('selected', b.dataset.termId === termId));
+
+    const el = ELEMENTS.find((t) => t.id === termId);
+    const titleEl = document.getElementById('study-term-title');
+    const defEl = document.getElementById('study-term-def');
+    const mathEl = document.getElementById('study-term-math');
+    const tipEl = document.getElementById('study-term-tip');
+    const clrBtn = document.getElementById('btn-clear-spotlight');
+
+    if (el) {
+      titleEl.className = 'study-term' + (el.color === 'amber' ? ' amber' : '');
+      titleEl.innerHTML = '<span>' + el.name + '</span><span class="dim-badge">' + el.dim + '</span>';
+      defEl.textContent = el.def;
+      mathEl.textContent = el.math;
+      tipEl.innerHTML = '<strong>Study Tip:</strong> ' + el.tip;
+      clrBtn.style.display = 'inline-flex';
+
+      if (el.id === 'culmination' || el.id === 'depression') { camCtrl.tTheta = 1.28; camCtrl.tPhi = 0.94; }
+      else if (el.id === 'foldAxis') { camCtrl.tTheta = 0.92; camCtrl.tPhi = 1.06; }
+      else if (el.id === 'axialSurface') { camCtrl.tTheta = 0.36; camCtrl.tPhi = 1.12; }
+      else if (el.id === 'hingeZone') { camCtrl.tTheta = 0.58; camCtrl.tPhi = 0.82; }
+    } else {
+      titleEl.className = 'study-term';
+      titleEl.innerHTML = '<span>6 Core Hinge &amp; Axial Elements</span>';
+      defEl.innerHTML = 'This doubly-plunging anticline shows how curvature concentrates in the <strong>Hinge Zone</strong> around the <strong>Hinge Line</strong>, which undulates between a <strong>Culmination</strong> dome and a <strong>Depression</strong> saddle—contrasting with the straight <strong>Fold Axis</strong>.';
+      mathEl.textContent = 'Hinge criterion: κ(x) = |y″| / (1 + y′²)^(3/2) is maximized';
+      tipEl.innerHTML = '<strong>Study Tip:</strong> Drag <em>Hinge Undulation</em> to <code>0.00×</code> to make the fold cylindrical and watch the Hinge Line align parallel to the straight Fold Axis.';
+      clrBtn.style.display = 'none';
+    }
+
+    state.dirty = true;
+    if (state.mobileDrawer === 'info') renderMobileDrawer();
+    applyVisualVisibility();
+  }
+  document.getElementById('btn-clear-spotlight').addEventListener('click', () => setSpotlight(null));
+
+  // Sliders
+  const slUndul = document.getElementById('sl-undul');
+  const slDip   = document.getElementById('sl-dip');
+  const slAmp   = document.getElementById('sl-amp');
+  const slTight = document.getElementById('sl-tight');
+  const slTime  = document.getElementById('sl-time');
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-undul').textContent = state.undulation.toFixed(2) + '×';
+    document.getElementById('lbl-dip').textContent = state.axialDip + '°';
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-tight').textContent = Math.round(state.tightness * 100) + '%';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slUndul.value = state.undulation;
+    slDip.value = state.axialDip;
+    slAmp.value = state.amplitude;
+    slTight.value = state.tightness;
+    slTime.value = state.time;
+  }
+
+  slUndul.addEventListener('input', (e) => { state.undulation = parseFloat(e.target.value); state.dirty = true; syncSliderReadouts(); });
+  slDip.addEventListener('input', (e) => { state.axialDip = parseInt(e.target.value, 10); state.dirty = true; syncSliderReadouts(); });
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); state.dirty = true; syncSliderReadouts(); });
+  slTight.addEventListener('input', (e) => { state.tightness = parseFloat(e.target.value); state.dirty = true; syncSliderReadouts(); });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlayButtons(); state.dirty = true; syncSliderReadouts(); });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+    applyVisualVisibility();
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+  const btnPeel = document.getElementById('btn-peel');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.998) state.time = 0;
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    state.undulation = 1.05;
+    state.axialDip = 68;
+    state.amplitude = 2.15;
+    state.tightness = 0.68;
+    state.time = 0.88;
+    state.peelCrust = false;
+    state.spotlight = null;
+    camCtrl.tTheta = 0.78; camCtrl.tPhi = 1.02; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.4, 0); camCtrl.userZoomed = false;
+    btnPeel.classList.remove('amber-active');
+    setViewMode('lab');
+    setSpotlight(null);
+    syncSliderReadouts();
+    state.dirty = true;
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  btnPeel.addEventListener('click', () => {
+    state.peelCrust = !state.peelCrust;
+    btnPeel.classList.toggle('amber-active', state.peelCrust);
+    state.dirty = true;
+    applyVisualVisibility();
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  // Collapsible & Draggable Desktop Panels
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     12. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Live Telemetry & Study Card';
+      const el = ELEMENTS.find((t) => t.id === state.spotlight);
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card"><span class="metric-label">Axial Dip</span><span id="m-val-dip" class="metric-value">' + telemetry.axialDipDeg + '°</span><span id="m-sub-dip" class="metric-sub">' + classifyAxialDip(telemetry.axialDipDeg) + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Max Plunge</span><span id="m-val-plunge" class="metric-value">' + telemetry.maxPlungeDeg.toFixed(1) + '°</span><span id="m-sub-plunge" class="metric-sub">' + classifyPlunge(telemetry.maxPlungeDeg) + '</span></div>' +
+          '<div class="metric-card amber"><span class="metric-label">Culm–Dep ΔY</span><span id="m-val-relief" class="metric-value">' + telemetry.culmDepReliefKm.toFixed(2) + ' km</span><span id="m-sub-relief" class="metric-sub">Dome–Saddle</span></div>' +
+        '</div>' +
+        '<div class="study-card">' +
+          '<div class="study-card-head"><span class="study-term ' + (el && el.color === 'amber' ? 'amber' : '') + '">' + (el ? el.name : '6 Core Hinge & Axial Elements') + '</span>' +
+          (el ? '<button id="m-clear-spot" class="m-btn" type="button">Show All</button>' : '') + '</div>' +
+          '<p class="study-def">' + (el ? el.def : 'Open Controls to spotlight Culmination, Depression, Hinge Line, Fold Axis, Hinge Zone, or Axial Surface.') + '</p>' +
+          '<div class="study-math">' + (el ? el.math : 'Hinge criterion: κ(x) = |y″| / (1 + y′²)^(3/2) is maximized') + '</div>' +
+        '</div>';
+      const clr = document.getElementById('m-clear-spot');
+      if (clr) clr.addEventListener('click', () => setSpotlight(null));
+    } else {
+      drawerTitle.textContent = 'Controls & 6-Element Spotlight';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-m-mode="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-m-mode="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-m-mode="studio" type="button">Studio</button>' +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Hinge Undulation</span><span id="m-v-un" class="slider-val">' + state.undulation.toFixed(2) + '×</span></div><input id="m-sl-un" type="range" min="0" max="1.4" step="0.05" value="' + state.undulation + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Axial Surface Dip</span><span id="m-v-dp" class="slider-val">' + state.axialDip + '°</span></div><input id="m-sl-dp" type="range" min="48" max="90" step="1" value="' + state.axialDip + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Fold Amplitude</span><span id="m-v-am" class="slider-val">' + state.amplitude.toFixed(2) + ' km</span></div><input id="m-sl-am" type="range" min="0.8" max="2.8" step="0.05" value="' + state.amplitude + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Fold Tightness</span><span id="m-v-ti" class="slider-val">' + Math.round(state.tightness * 100) + '%</span></div><input id="m-sl-ti" type="range" min="0.3" max="1.0" step="0.02" value="' + state.tightness + '"></div>' +
+        '</div>' +
+        '<div class="ctrl-section"><div class="section-label"><span>Spotlight Any Element</span><button id="m-peel" class="m-btn ' + (state.peelCrust ? 'active' : '') + '" type="button">Peel Crust</button></div><div id="m-anat" class="anatomy-grid"></div></div>';
+
+      drawerBody.querySelectorAll('[data-m-mode]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mMode); renderMobileDrawer(); }));
+      document.getElementById('m-sl-un').addEventListener('input', (e) => { state.undulation = parseFloat(e.target.value); document.getElementById('m-v-un').textContent = state.undulation.toFixed(2) + '×'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-dp').addEventListener('input', (e) => { state.axialDip = parseInt(e.target.value, 10); document.getElementById('m-v-dp').textContent = state.axialDip + '°'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-am').addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); document.getElementById('m-v-am').textContent = state.amplitude.toFixed(2) + ' km'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-sl-ti').addEventListener('input', (e) => { state.tightness = parseFloat(e.target.value); document.getElementById('m-v-ti').textContent = Math.round(state.tightness * 100) + '%'; state.dirty = true; syncSliderReadouts(); });
+      document.getElementById('m-peel').addEventListener('click', () => { state.peelCrust = !state.peelCrust; btnPeel.classList.toggle('amber-active', state.peelCrust); state.dirty = true; applyVisualVisibility(); renderMobileDrawer(); });
+      buildAnatomyGrid(document.getElementById('m-anat'));
+    }
+  }
+
+  /* =========================================================
+     13. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let cards = '';
+      ELEMENTS.forEach((el) => {
+        cards += '<div class="guide-item ' + (el.color === 'amber' ? 'amber' : '') + '"><h4><span>' + el.name + '</span><span class="dim-badge">' + el.dim + '</span></h4><p>' + el.def + '</p></div>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;">This lab models a <strong>doubly-plunging, inclined anticline</strong> across five sedimentary strata (Law of Superposition: Deep Bedrock → Limestone → Shale → Sandstone → Topsoil) so you can inspect all six hinge and axial structural elements in real time.</p>' +
+        '<div class="guide-grid">' + cards + '</div>' +
+        '<div class="exp-box"><h4>3 Guided Study Experiments</h4><ul>' +
+          '<li><strong>1. Hinge Line vs. Fold Axis:</strong> Slide <em>Hinge Undulation</em> from <code>1.05×</code> down to <code>0.00×</code>. At <code>0.00×</code>, the fold becomes cylindrical: the curved Hinge Line straightens parallel to the white-cyan Fold Axis and <em>Culm–Dep ΔY</em> drops to <code>0.00 km</code>.</li>' +
+          '<li><strong>2. Curvature Concentration in the Hinge Zone:</strong> Spotlight <em>Hinge Zone</em> and drag <em>Fold Tightness</em> from <code>30%</code> to <code>100%</code>. Watch the glowing cyan curvature band narrow sharply as bending concentrates along the hinge.</li>' +
+          '<li><strong>3. Exploded Axial Surface:</strong> Switch to <em>Exploded</em> view, spotlight <em>Axial Surface</em>, and drag <em>Axial Surface Dip</em> from <code>90°</code> to <code>48°</code> to see the 2D Axial Surface connect every stratum’s Hinge Line through depth.</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     14. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.dirty = true;
+      slTime.value = state.time;
+      const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+      document.getElementById('lbl-time').textContent = myr;
+      document.getElementById('m-lbl-time').textContent = myr;
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      updateStrataGeometry(explodeSmooth);
+      updateTrees(explodeSmooth);
+      updateAllOverlaysAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    const pulse = 1.0 + Math.sin(elapsedSec * 3.2) * 0.14;
+    culminationMarker.ring.scale.setScalar(pulse);
+    depressionMarker.ring.scale.setScalar(pulse);
+
+    updateStressVisuals(elapsedSec);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  syncSliderReadouts();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateTrees(0);
+  updateAllOverlaysAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
