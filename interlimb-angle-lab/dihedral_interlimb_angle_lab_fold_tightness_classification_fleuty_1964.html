@@ -1,0 +1,2066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dihedral &amp; Interlimb Angle Lab — Fold Tightness Classification (Fleuty 1964)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-ui);
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* Floating 3D Labels Layer */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    transition: opacity 0.16s ease;
+  }
+  .geo-label .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0;
+  }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  /* Subtle Orbit Hint */
+  #orbit-hint {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    pointer-events: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  /* Restore UI Floating Pill */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  /* Desktop Glassmorphism Panels */
+  .hud-panel {
+    position: absolute;
+    top: 14px;
+    z-index: 15;
+    width: 320px;
+    max-height: calc(100% - 86px);
+    display: flex;
+    flex-direction: column;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 318px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    display: block; font-size: 10.5px; font-weight: 600;
+    color: var(--cyan); margin-top: 1px;
+  }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    line-height: 1.2;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); border-color: rgba(148, 163, 184, 0.45); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body {
+    padding: 11px 12px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text {
+    margin: 0 0 10px;
+    font-size: 11.5px;
+    line-height: 1.44;
+    color: var(--text-dim);
+  }
+
+  /* 3 Live Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px;
+    padding: 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted);
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13.5px; font-weight: 700; color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9px; color: var(--text-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Live Study Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+  }
+  .study-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-bottom: 4px;
+  }
+  .study-name { font-size: 13.5px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap; font-family: var(--font-mono);
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts {
+    display: grid; grid-template-columns: 1fr; gap: 3px;
+    font-size: 10.5px; color: var(--text-muted);
+    padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+
+  /* Interactive 2D Fold Profile & Angle Gauge */
+  .profile-wrap {
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 8px;
+    margin-bottom: 10px;
+  }
+  .profile-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;
+  }
+  .profile-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .profile-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #profile-canvas {
+    display: block; width: 100%; height: 114px; border-radius: 7px;
+  }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px;
+  }
+
+  .class-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .class-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim);
+    border-radius: 8px;
+    padding: 6px 3px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .class-btn span.rng { font-size: 8.2px; font-weight: 500; color: var(--text-muted); font-family: var(--font-mono); }
+  .class-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .class-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #e0f2fe;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+  .class-btn.active span.rng { color: var(--cyan); }
+  .class-btn.amber.active {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.68);
+    color: #fef3c7;
+  }
+  .class-btn.amber.active span.rng { color: var(--amber); }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--text-dim);
+    font-size: 10.5px; font-weight: 600; padding: 5px 4px;
+    border-radius: 6px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+    border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer;
+  }
+  input[type="range"].amber-sl::-webkit-slider-thumb {
+    background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+  }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9.8px; color: var(--text-dim);
+    background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px; padding: 2px 6px;
+  }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  /* Mobile / Small Embed Responsive Chrome */
+  #mobile-topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20;
+    display: none; align-items: center; justify-content: space-between; padding: 0 8px;
+    background: var(--glass-strong); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78);
+    color: var(--text-dim); border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  #mobile-drawer {
+    position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%;
+    z-index: 22; display: none; flex-direction: column;
+    background: var(--glass-strong); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-bright); border-radius: var(--radius);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 14px;
+    background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px);
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: min(720px, 100%); max-height: 88%; display: flex; flex-direction: column;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright);
+    border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden;
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-family: var(--font-mono); font-weight: 700; color: var(--amber); white-space: nowrap; }
+  .exp-box {
+    background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 9px; padding: 9px 11px; margin-bottom: 10px;
+  }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    text-align: left; border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.65); color: var(--text-dim);
+    border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; padding: 8px 10px; border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO, LIVE TELEMETRY & LIVE 2D PROFILE -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">INTERLIMB ANGLE LAB</div>
+          <span class="panel-subtitle">Dihedral Angle (φ) &amp; Fold Tightness</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Tightness Table &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">The <strong>Dihedral (Interlimb) Angle (φ)</strong> is the minimum angle between the two straight limbs of a fold—quantifying fold tightness from <strong>Gentle (180°–120°)</strong> down to parallel-limbed <strong>Isoclinal (2°–0°)</strong>.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card amber">
+          <span class="metric-label">Dihedral (φ)</span>
+          <span id="val-phi" class="metric-value">92°</span>
+          <span id="sub-phi" class="metric-sub">Open Fold</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Limb Dip</span>
+          <span id="val-dip" class="metric-value">44°</span>
+          <span id="sub-dip" class="metric-sub">(180°−φ)/2</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Shortening</span>
+          <span id="val-short" class="metric-value">23.4%</span>
+          <span id="sub-short" class="metric-sub">Const. Bed L₀</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">Open Fold</span>
+          <span id="study-badge" class="badge-pill">120° – 70°</span>
+        </div>
+        <p id="study-desc" class="study-desc">Moderate horizontal compression produces clearly dipping limbs meeting at an obtuse-to-right dihedral angle, with a well-rounded hinge zone.</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Limb Geometry:</strong> Moderately dipping limbs (30°–55°)</span>
+          <span><span class="amber-k">Stress &amp; Strain:</span> Horizontal σ₁ with constant bed-length shortening</span>
+        </div>
+      </div>
+
+      <div class="profile-wrap">
+        <div class="profile-head">
+          <span class="profile-title">Live 2D Fold Profile</span>
+          <span id="profile-angle-txt" class="profile-hint">φ = 92°</span>
+        </div>
+        <canvas id="profile-canvas" width="280" height="114"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: INTERACTIVE CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">TIGHTNESS &amp; GEOMETRY</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>5 Fold Tightness Classes</span></div>
+        <div class="class-grid">
+          <button class="class-btn" type="button" data-cls="gentle">Gentle<span class="rng">180–120°</span></button>
+          <button class="class-btn active" type="button" data-cls="open">Open<span class="rng">120–70°</span></button>
+          <button class="class-btn" type="button" data-cls="close">Close<span class="rng">70–30°</span></button>
+          <button class="class-btn amber" type="button" data-cls="tight">Tight<span class="rng">30–2°</span></button>
+          <button class="class-btn amber" type="button" data-cls="isoclinal">Isoclinal<span class="rng">2–0°</span></button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect 3D Geometry</span></div>
+        <div class="toggle-row">
+          <button id="tog-angle" class="tog-btn active" type="button">Angle φ Arc</button>
+          <button id="tog-axial" class="tog-btn active" type="button">Axial Plane</button>
+          <button id="tog-stress" class="tog-btn active" type="button">Stress &amp; Flow</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Deformation Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Interlimb / Dihedral Angle (φ)</span>
+            <span id="lbl-phi" class="slider-val amber">92°</span>
+          </div>
+          <input id="sl-phi" class="amber-sl" type="range" min="0" max="176" step="1" value="92">
+          <span class="slider-help">Drag left to compress tighter (180° Gentle → 0° Isoclinal)</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Hinge Curvature Radius</span>
+            <span id="lbl-rad" class="slider-val">1.85 km</span>
+          </div>
+          <input id="sl-rad" type="range" min="1.55" max="2.35" step="0.05" value="1.85">
+          <span class="slider-help">Controls rounded vs. sharp hinge zone at constant bed length</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Axial Plane Dip</span>
+            <span id="lbl-apdip" class="slider-val">90°</span>
+          </div>
+          <input id="sl-apdip" type="range" min="55" max="90" step="1" value="90">
+          <span class="slider-help">90° = upright symmetric • &lt;75° = inclined fold</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Angle">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.48" aria-label="Progressive Tightening Timeline">
+      <span id="lbl-time" class="time-readout">5.8 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Interlimb Angle Lab</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">5.8 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Guide — Dihedral / Interlimb Angle Classification</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">Tightness Table &amp; How It Works</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. EXACT FLEUTY (1964) DIHEDRAL / INTERLIMB CLASSIFICATION
+     ========================================================= */
+  const TIGHTNESS_CLASSES = [
+    {
+      id: 'gentle',
+      name: 'Gentle Fold',
+      range: '180° – 120°',
+      targetPhi: 148,
+      amber: false,
+      limbDesc: 'Broad, low-dipping limbs (0°–30°)',
+      desc: 'Mild horizontal compression bends flat sedimentary strata into a broad, subtle arch with a wide obtuse interlimb angle (180°–120°) and minimal shortening.',
+      profileNote: 'Wide obtuse arch; limbs dip gently (<30°)'
+    },
+    {
+      id: 'open',
+      name: 'Open Fold',
+      range: '120° – 70°',
+      targetPhi: 92,
+      amber: false,
+      limbDesc: 'Moderately dipping limbs (30°–55°)',
+      desc: 'Moderate compression creates clearly defined dipping limbs meeting at a 120°–70° dihedral angle with a smooth, rounded hinge and ~15%–35% crustal shortening.',
+      profileNote: 'Clear arch with moderate limb dips (30°–55°)'
+    },
+    {
+      id: 'close',
+      name: 'Close Fold',
+      range: '70° – 30°',
+      targetPhi: 48,
+      amber: false,
+      limbDesc: 'Steeply converging limbs (55°–75°)',
+      desc: 'Strong horizontal shortening rotates both limbs to steep angles (55°–75°), pulling the two limbs noticeably closer together around a compact core.',
+      profileNote: 'Acute V-to-U arch; limbs converge steeply'
+    },
+    {
+      id: 'tight',
+      name: 'Tight Fold',
+      range: '30° – 2°',
+      targetPhi: 14,
+      amber: true,
+      limbDesc: 'Very steep, sub-parallel limbs (75°–89°)',
+      desc: 'Intense tectonic compression squeezes the fold into a narrow, high-relief arch whose limbs are nearly parallel (30°–2°) with >55% horizontal shortening.',
+      profileNote: 'Very acute hairpin arch; limbs nearly parallel'
+    },
+    {
+      id: 'isoclinal',
+      name: 'Isoclinal Fold',
+      range: '2° – 0°',
+      targetPhi: 0,
+      amber: true,
+      limbDesc: 'Strictly parallel limbs (89°–90°)',
+      desc: 'Extreme compression rotates BOTH limbs completely parallel to each other and parallel to the Axial Plane (interlimb angle φ ≈ 0°)—common in deep orogenic belts.',
+      profileNote: 'Strictly parallel limbs (φ = 0°); maximum shortening'
+    }
+  ];
+
+  function classifyInterlimb(phi) {
+    if (phi > 120) return TIGHTNESS_CLASSES[0];
+    if (phi > 70)  return TIGHTNESS_CLASSES[1];
+    if (phi > 30)  return TIGHTNESS_CLASSES[2];
+    if (phi > 2)   return TIGHTNESS_CLASSES[3];
+    return TIGHTNESS_CLASSES[4];
+  }
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. How is the Dihedral (Interlimb) Angle (φ) of a fold geometrically measured?',
+      opts: [
+        'It is the minimum angle between the two planar tangent lines drawn along the fold limbs',
+        'It is the height of the fold divided by its wavelength',
+        'It is always equal to the plunge of the hinge line',
+        'It is the thickness of the sandstone bed'
+      ],
+      ans: 0,
+      exp: 'The dihedral (interlimb) angle φ is measured between the two straight limb tangents at the inflection points.'
+    },
+    {
+      q: '2. A fold has an interlimb angle of 45°. Which tightness class does it belong to?',
+      opts: [
+        'Gentle fold (180°–120°)',
+        'Open fold (120°–70°)',
+        'Close fold (70°–30°)',
+        'Tight fold (30°–2°)'
+      ],
+      ans: 2,
+      exp: '45° falls strictly within the 70°–30° range, which defines a Close fold.'
+    },
+    {
+      q: '3. What defines an Isoclinal Fold (2°–0°)?',
+      opts: [
+        'Its limbs are completely flat and horizontal',
+        'Both limbs are strictly parallel to each other and to the Axial Plane (φ ≈ 0°)',
+        'It only forms in weak topsoil',
+        'Its interlimb angle is greater than 120°'
+      ],
+      ans: 1,
+      exp: 'In an Isoclinal fold, both limbs have the exact same dip and are parallel (interlimb angle 0°–2°).'
+    },
+    {
+      q: '4. For a symmetric upright fold, if the Interlimb Angle (φ) is 80°, what is the dip of each limb?',
+      opts: [
+        '80°',
+        '40°',
+        '50°',
+        '100°'
+      ],
+      ans: 2,
+      exp: 'Limb dip θ = (180° − φ) / 2 = (180° − 80°) / 2 = 50°.'
+    },
+    {
+      q: '5. During progressive concentric folding from Gentle to Isoclinal, what happens to the total bed length (L₀)?',
+      opts: [
+        'The rock bed stretches longer outward',
+        'Total bed length stays constant while the outer ends shorten inward',
+        'The rock bed disappears at the hinge',
+        'Shortening drops to 0%'
+      ],
+      ans: 1,
+      exp: 'By Bed-Length Conservation, competent strata keep constant arc length L₀ while horizontal width shortens inward.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    phi: 92,         // Dihedral / Interlimb angle in degrees (0..176)
+    hingeR: 1.85,    // Neutral-surface hinge radius (safely > 1.25 so zero core overlap at φ=0°)
+    axialDip: 90,    // Axial plane dip (55..90)
+    time: 0.48,      // 0 = 176° (Gentle) -> 1 = 0° (Isoclinal)
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',
+    showAngle: true,
+    showAxial: true,
+    showStress: true,
+    showLabels: true,
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 12.0;
+  const L_HALF = 5.45; // Constant conserved neutral-surface half-length!
+  const BLOCK_L = 11.2;
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 17;
+  keyLight.shadow.camera.bottom = -17;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -5.6;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const floorGrid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.58;
+  floorGrid.material.transparent = true;
+  floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + PINCH-ZOOM CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.25, 0),
+    theta: 0.34,
+    phi: 1.16,
+    radius: 24.5,
+    tTheta: 0.34,
+    tPhi: 1.16,
+    tRadius: 24.5,
+    minR: 11,
+    maxR: 48,
+    baseRadius: 24.5,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (24.5 + (1.1 - aspect) * 19.0) : 24.5;
+    camCtrl.baseRadius = Math.min(44, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint();
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1))));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist; camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    fadeHint(); e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. EXACT BED-LENGTH-CONSERVED CONCENTRIC INTERLIMB SOLVER
+     ========================================================= */
+  // 6 interface offsets symmetrically spanning [-1.25, +1.25] so inner Bedrock has >= 0.30 clearance even at φ = 0° Isoclinal!
+  const IFACE_D = [-1.25, -0.75, -0.25, 0.25, 0.75, 1.25];
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock',    color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',       color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',           color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Siltstone',       color: 0xb8895a, color2: 0xa3764b, topColor: 0xb8895a },
+    { name: 'Upper Sandstone', color: 0xc99b63, color2: 0xb8895a, topColor: 0xd9b382 }
+  ];
+
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+  // Exact limb dip angle thetaMax = (180° - phi) / 2 in radians
+  function getThetaMax() {
+    return ((180 - state.phi) * 0.5 * Math.PI) / 180;
+  }
+
+  // Exact 3D point on stratigraphic interface k with 100% conserved neutral-surface arc length L_HALF = 5.45!
+  function evalFoldPoint(u, z, k, explodeShift, outVec) {
+    const thetaMax = getThetaMax();
+    const R = state.hingeR;
+    const sHinge = R * thetaMax;
+    const s = Math.abs(u) * L_HALF;
+    const sgn = u < 0 ? -1 : 1;
+    const dMid = IFACE_D[k];
+
+    let cx = 0, cy = 0, nx = 0, ny = 1;
+    if (s <= sHinge && thetaMax > 1e-4) {
+      const th = s / R;
+      cx = sgn * R * Math.sin(th);
+      cy = R * (Math.cos(th) - 1);
+      nx = sgn * Math.sin(th);
+      ny = Math.cos(th);
+    } else {
+      const sRem = s - sHinge;
+      const xEdge = sgn * R * Math.sin(thetaMax);
+      const yEdge = R * (Math.cos(thetaMax) - 1);
+      cx = xEdge + sgn * Math.cos(thetaMax) * sRem;
+      cy = yEdge - Math.sin(thetaMax) * sRem;
+      nx = sgn * Math.sin(thetaMax);
+      ny = Math.cos(thetaMax);
+    }
+
+    // Center fold smoothly vertically
+    const yEnd = R * (Math.cos(thetaMax) - 1) - (L_HALF - sHinge) * Math.sin(thetaMax);
+    const xf = cx + nx * dMid;
+    const yf = cy + ny * dMid - 0.5 * yEnd + (explodeShift || 0);
+
+    // Optional Axial Plane tilt (rotates fold rigidly in XY plane by 90° - axialDip)
+    const tiltRad = ((90 - state.axialDip) * Math.PI) / 180;
+    const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
+    outVec.set(xf * cosT + yf * sinT, -xf * sinT + yf * cosT, z);
+    return outVec;
+  }
+
+  /* =========================================================
+     6. SOLID WATERTIGHT 3D VOLUMETRIC STRATA (ALL 6 FACES)
+     ========================================================= */
+  const NU = isCompactViewport() ? 52 : 76;
+  const NZ = isCompactViewport() ? 22 : 30;
+
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NU + 1) * (NZ + 1);
+    const botVerts = (NU + 1) * (NZ + 1);
+    const frontVerts = (NU + 1) * 2;
+    const backVerts = (NU + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTmp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offTop + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let iu = 0; iu <= NU; iu++) {
+        const idx = offTop + iz * (NU + 1) + iu;
+        cTmp.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.06);
+        colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+      }
+    }
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offBot + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTmp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.06;
+        cTmp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTmp.r; colors[tIdx * 3 + 1] = cTmp.g; colors[tIdx * 3 + 2] = cTmp.b;
+        cTmp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTmp.r; colors[bIdx * 3 + 1] = cTmp.g; colors[bIdx * 3 + 2] = cTmp.b;
+      }
+    }
+    buildWall(offFront, NU, false);
+    buildWall(offBack, NU, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  const pTopTmp = new THREE.Vector3();
+  const pBotTmp = new THREE.Vector3();
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      const pos = st.geo.attributes.position.array;
+      const expShift = (s - 2) * 1.15 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          const u = -1 + (iu / NU) * 2;
+          evalFoldPoint(u, z, s + 1, expShift, pTopTmp);
+          evalFoldPoint(u, z, s,     expShift, pBotTmp);
+
+          const iT = (offTop + iz * (NU + 1) + iu) * 3;
+          pos[iT] = pTopTmp.x; pos[iT + 1] = pTopTmp.y; pos[iT + 2] = pTopTmp.z;
+
+          const iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iB] = pBotTmp.x; pos[iB + 1] = pBotTmp.y; pos[iB + 2] = pBotTmp.z;
+
+          if (iz === NZ) {
+            const wT = (offFront + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iu === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iu === NU) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. 3D DIHEDRAL ANGLE (φ) PROTRACTOR, AXIAL PLANE & STRESS FLOW
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+
+  function createDynamicLine(parent, maxPts, colorHex, opacity) {
+    const pos = new Float32Array(maxPts * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: opacity || 0.95 }));
+    parent.add(line);
+    return { line, geo, pos, maxPts };
+  }
+
+  function setLinePts(obj, pts) {
+    const n = Math.min(pts.length, obj.maxPts);
+    for (let i = 0; i < n; i++) {
+      obj.pos[i * 3] = pts[i].x; obj.pos[i * 3 + 1] = pts[i].y; obj.pos[i * 3 + 2] = pts[i].z;
+    }
+    obj.geo.setDrawRange(0, n);
+    obj.geo.attributes.position.needsUpdate = true;
+    obj.line.visible = n >= 2;
+  }
+
+  // 7A. Dihedral Angle (φ) Protractor Group (Limb Tangent Rays + Shaded Amber Angle Sector!)
+  const angleGroup = new THREE.Group();
+  overlayGroup.add(angleGroup);
+
+  const limbRayL = createDynamicLine(angleGroup, 2, 0xf59e0b, 0.98);
+  const limbRayR = createDynamicLine(angleGroup, 2, 0xf59e0b, 0.98);
+  const ARC_SEGS = 28;
+  const secPos = new Float32Array((ARC_SEGS + 2) * 3);
+  const secIdx = [];
+  for (let i = 1; i <= ARC_SEGS; i++) secIdx.push(0, i, i + 1);
+  const secGeo = new THREE.BufferGeometry();
+  secGeo.setAttribute('position', new THREE.BufferAttribute(secPos, 3));
+  secGeo.setIndex(secIdx);
+  const secMesh = new THREE.Mesh(secGeo, new THREE.MeshBasicMaterial({
+    color: 0xf59e0b, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false
+  }));
+  angleGroup.add(secMesh);
+  const secArcLine = createDynamicLine(angleGroup, ARC_SEGS + 1, 0xf59e0b, 0.98);
+
+  // 7B. Axial Plane + Glowing Hinge Points + Front Axial Trace
+  const axialGroup = new THREE.Group();
+  overlayGroup.add(axialGroup);
+
+  const apPos = new Float32Array(12);
+  const apGeo = new THREE.BufferGeometry();
+  apGeo.setAttribute('position', new THREE.BufferAttribute(apPos, 3));
+  apGeo.setIndex([0, 2, 1, 1, 2, 3]);
+  axialGroup.add(new THREE.Mesh(apGeo, new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.20,
+    transparent: true, opacity: 0.16, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false
+  })));
+  const apBorderPos = new Float32Array(15);
+  const apBorderGeo = new THREE.BufferGeometry();
+  apBorderGeo.setAttribute('position', new THREE.BufferAttribute(apBorderPos, 3));
+  axialGroup.add(new THREE.Line(apBorderGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })));
+
+  const hingeSpheres = [];
+  const spGeo = new THREE.SphereGeometry(0.11, 12, 10);
+  const spMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  for (let k = 0; k < 6; k++) {
+    const sp = new THREE.Mesh(spGeo, spMat);
+    axialGroup.add(sp);
+    hingeSpheres.push(sp);
+  }
+  const frontTraceLine = createDynamicLine(axialGroup, 6, 0x7dd3fc, 0.96);
+
+  // 7C. Horizontal Compression (σ₁) Chevrons & Flexural-Slip Streamlines
+  const stressGroup = new THREE.Group();
+  overlayGroup.add(stressGroup);
+
+  const FLOW_COUNT = 136;
+  const flowPos = new Float32Array(FLOW_COUNT * 3);
+  const flowCol = new Float32Array(FLOW_COUNT * 3);
+  const flowMeta = [];
+  for (let i = 0; i < FLOW_COUNT; i++) {
+    flowMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      layerK: 1 + (i % 4),
+      phase: hash2(i * 1.3, 5.1),
+      speed: 0.24 + hash2(i * 3.9, 1.7) * 0.14
+    });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.48);
+    flowCol[i * 3] = c.r; flowCol[i * 3 + 1] = c.g; flowCol[i * 3 + 2] = c.b;
+  }
+  const flowGeo = new THREE.BufferGeometry();
+  flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
+  flowGeo.setAttribute('color', new THREE.BufferAttribute(flowCol, 3));
+  stressGroup.add(new THREE.Points(flowGeo, new THREE.PointsMaterial({
+    size: 0.21, vertexColors: true, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.34); chevShape.lineTo(0.42, 0); chevShape.lineTo(0, -0.34);
+  chevShape.lineTo(0.14, -0.34); chevShape.lineTo(0.56, 0); chevShape.lineTo(0.14, 0.34);
+  chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  chevGeo.rotateX(-Math.PI / 2);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.50, side: THREE.DoubleSide, depthWrite: false });
+
+  const stressChevs = [];
+  for (let side = -1; side <= 1; side += 2) {
+    for (let lane = -1; lane <= 1; lane++) {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(chevGeo, chevMat);
+        if (side > 0) m.rotation.y = Math.PI;
+        m.userData = { side, lane, k };
+        stressGroup.add(m);
+        stressChevs.push(m);
+      }
+    }
+  }
+
+  /* =========================================================
+     8. OVERLAY SOLVER, LIVE TELEMETRY & 2D PROFILE CANVAS
+     ========================================================= */
+  const labelDefs = [
+    { id: 'phi',   text: 'Interlimb Angle φ = 92°', amber: true },
+    { id: 'axial', text: 'Axial Plane',             amber: false },
+    { id: 'comp',  text: 'Horizontal Compression (σ₁)', amber: true }
+  ];
+  const labelAnchors = {};
+  const labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div');
+    el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el);
+    labelDoms[d.id] = el;
+  });
+
+  let currentSpanHalfX = L_HALF;
+  let currentShorteningPct = 0;
+
+  function updateOverlaysAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    overlayGroup.visible = state.viewMode !== 'studio';
+    angleGroup.visible = state.showAngle;
+    axialGroup.visible = state.showAxial;
+    stressGroup.visible = state.showStress;
+
+    const topExp = 2 * 1.15 * explodeFactor;
+    const tiltRad = ((90 - state.axialDip) * Math.PI) / 180;
+    const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
+
+    // 1. Axial Plane Quad & Hinge Points
+    const yTopP = 4.6 + 2.3 * explodeFactor;
+    const yBotP = -4.2 - 2.3 * explodeFactor;
+    const xT = yTopP * sinT, yT = yTopP * cosT;
+    const xB = yBotP * sinT, yB = yBotP * cosT;
+
+    apPos[0] = xT; apPos[1] = yT; apPos[2] = -halfL;
+    apPos[3] = xB; apPos[4] = yB; apPos[5] = -halfL;
+    apPos[6] = xT; apPos[7] = yT; apPos[8] =  halfL;
+    apPos[9] = xB; apPos[10] = yB; apPos[11] = halfL;
+    apGeo.attributes.position.needsUpdate = true;
+    apGeo.computeVertexNormals();
+
+    apBorderPos[0] = xT; apBorderPos[1] = yT; apBorderPos[2] = -halfL;
+    apBorderPos[3] = xT; apBorderPos[4] = yT; apBorderPos[5] =  halfL;
+    apBorderPos[6] = xB; apBorderPos[7] = yB; apBorderPos[8] =  halfL;
+    apBorderPos[9] = xB; apBorderPos[10] = yB; apBorderPos[11] = -halfL;
+    apBorderPos[12] = xT; apBorderPos[13] = yT; apBorderPos[14] = -halfL;
+    apBorderGeo.attributes.position.needsUpdate = true;
+
+    const tracePts = [];
+    const pTmp = new THREE.Vector3();
+    for (let k = 0; k < 6; k++) {
+      const expShift = (k === 0 ? -2 : k === 5 ? 2 : (k - 2.5)) * 1.15 * explodeFactor;
+      evalFoldPoint(0, halfL, k, expShift, pTmp);
+      hingeSpheres[k].position.set(pTmp.x, pTmp.y, halfL + 0.08);
+      tracePts.push(new THREE.Vector3(pTmp.x, pTmp.y, halfL + 0.07));
+    }
+    setLinePts(frontTraceLine, tracePts);
+
+    // 2. Exact 3D Dihedral / Interlimb Angle Protractor on Front Cutaway Face
+    const zFront = halfL + 0.14;
+    const pL1 = evalFoldPoint(-0.78, halfL, 5, topExp, new THREE.Vector3());
+    const pL2 = evalFoldPoint(-0.98, halfL, 5, topExp, new THREE.Vector3());
+    const pR1 = evalFoldPoint( 0.78, halfL, 5, topExp, new THREE.Vector3());
+    const pR2 = evalFoldPoint( 0.98, halfL, 5, topExp, new THREE.Vector3());
+
+    // Compute horizontal span for exact Bed-Length-Conserved Crustal Shortening %
+    const pEndL = evalFoldPoint(-1, 0, 3, 0, new THREE.Vector3());
+    const pEndR = evalFoldPoint( 1, 0, 3, 0, new THREE.Vector3());
+    currentSpanHalfX = Math.max(1.8, Math.abs(pEndR.x - pEndL.x) * 0.5);
+    currentShorteningPct = Math.max(0, ((2 * L_HALF - Math.abs(pEndR.x - pEndL.x)) / (2 * L_HALF)) * 100);
+
+    const dL = new THREE.Vector3().subVectors(pL1, pL2).normalize(); // pointing UP toward vertex along left limb
+    const dR = new THREE.Vector3().subVectors(pR1, pR2).normalize(); // pointing UP toward vertex along right limb
+
+    if (state.phi <= 4) {
+      // Isoclinal (parallel limbs): draw parallel limb tangent rails + tight parallel cue!
+      const pTopL = pL1.clone().addScaledVector(dL, 3.2);
+      const pTopR = pR1.clone().addScaledVector(dR, 3.2);
+      setLinePts(limbRayL, [new THREE.Vector3(pL2.x, pL2.y, zFront), new THREE.Vector3(pTopL.x, pTopL.y, zFront)]);
+      setLinePts(limbRayR, [new THREE.Vector3(pR2.x, pR2.y, zFront), new THREE.Vector3(pTopR.x, pTopR.y, zFront)]);
+      secMesh.visible = false;
+      secArcLine.line.visible = false;
+      const midTop = new THREE.Vector3().addVectors(pTopL, pTopR).multiplyScalar(0.5);
+      labelAnchors.phi.set(midTop.x, midTop.y + 0.4, zFront);
+    } else {
+      // Intersect limb tangent rays cleanly in XY plane
+      const denom = dL.x * dR.y - dL.y * dR.x;
+      let vx = 0, vy = 3.2;
+      if (Math.abs(denom) > 0.01) {
+        const dx = pR1.x - pL1.x, dy = pR1.y - pL1.y;
+        const t = (dx * dR.y - dy * dR.x) / denom;
+        vx = pL1.x + t * dL.x;
+        vy = pL1.y + t * dL.y;
+      }
+      // Clamp vertex height for very tight angles so protractor stays cleanly in frame
+      const pCrest = evalFoldPoint(0, halfL, 5, topExp, new THREE.Vector3());
+      const maxDist = 4.6;
+      const toV = new THREE.Vector3(vx - pCrest.x, vy - pCrest.y, 0);
+      if (toV.length() > maxDist) {
+        toV.normalize().multiplyScalar(maxDist);
+        vx = pCrest.x + toV.x; vy = pCrest.y + toV.y;
+      }
+
+      const V = new THREE.Vector3(vx, vy, zFront);
+      const Ldown = new THREE.Vector3(vx - dL.x * 3.8, vy - dL.y * 3.8, zFront);
+      const Rdown = new THREE.Vector3(vx - dR.x * 3.8, vy - dR.y * 3.8, zFront);
+      setLinePts(limbRayL, [Ldown, V]);
+      setLinePts(limbRayR, [Rdown, V]);
+
+      // Shaded Amber Dihedral Angle Sector (φ) between downward limb rays (-dL and -dR)
+      const a1 = Math.atan2(-dL.y, -dL.x);
+      const a2 = Math.atan2(-dR.y, -dR.x);
+      let diff = a2 - a1;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      const rArc = Math.min(1.65, 0.95 + (state.phi / 180) * 0.7);
+      secPos[0] = vx; secPos[1] = vy; secPos[2] = zFront;
+      const arcPts = [];
+      for (let i = 0; i <= ARC_SEGS; i++) {
+        const a = a1 + (diff * i) / ARC_SEGS;
+        const ax = vx + Math.cos(a) * rArc;
+        const ay = vy + Math.sin(a) * rArc;
+        secPos[(i + 1) * 3] = ax; secPos[(i + 1) * 3 + 1] = ay; secPos[(i + 1) * 3 + 2] = zFront;
+        arcPts.push(new THREE.Vector3(ax, ay, zFront));
+      }
+      secGeo.attributes.position.needsUpdate = true;
+      secMesh.visible = true;
+      setLinePts(secArcLine, arcPts);
+      labelAnchors.phi.set(vx, vy + 0.55, zFront);
+    }
+
+    const cls = classifyInterlimb(state.phi);
+    labelAnchors.axial.set(xT, yT + 0.3, -halfL * 0.45);
+    labelAnchors.comp.set(currentSpanHalfX + 2.4, -0.5, 0);
+
+    labelDoms.phi.querySelector('.l-txt').textContent = 'Dihedral φ = ' + Math.round(state.phi) + '° (' + cls.name + ')';
+    labelDoms.axial.querySelector('.l-txt').textContent = 'Axial Plane (Dip ' + state.axialDip + '°)';
+
+    updateTelemetryAndUI(cls);
+    draw2DProfile(cls);
+  }
+
+  function updateAnimatedFlow(elapsedSec, explodeFactor) {
+    if (!overlayGroup.visible || !stressGroup.visible) return;
+    const halfL = BLOCK_L * 0.5;
+    const p = new THREE.Vector3();
+
+    // Flexural-slip particles gliding along bedding planes toward the hinge on the front cutaway
+    for (let i = 0; i < FLOW_COUNT; i++) {
+      const fm = flowMeta[i];
+      const prog = (fm.phase + elapsedSec * fm.speed) % 1;
+      const u = fm.side * (0.94 - prog * 0.88);
+      const expShift = (fm.layerK - 2.5) * 1.15 * explodeFactor;
+      evalFoldPoint(u, halfL, fm.layerK, expShift, p);
+      flowPos[i * 3] = p.x; flowPos[i * 3 + 1] = p.y; flowPos[i * 3 + 2] = halfL + 0.14;
+    }
+    flowGeo.attributes.position.needsUpdate = true;
+
+    // Horizontal compression chevrons dynamically tracking the shortening flanks!
+    const speedBoost = 0.42 + ((180 - state.phi) / 180) * 0.25;
+    for (let i = 0; i < stressChevs.length; i++) {
+      const c = stressChevs[i];
+      const { side, lane, k } = c.userData;
+      const prog = (elapsedSec * speedBoost + k / 3) % 1;
+      c.position.set(side * (currentSpanHalfX + 1.0 + 2.6 * (1 - prog)), -0.7, lane * 3.3);
+      c.scale.setScalar(0.86 + Math.sin(prog * Math.PI) * 0.26);
+    }
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (d.id === 'phi' && !state.showAngle) { dom.style.display = 'none'; return; }
+      if (d.id === 'axial' && !state.showAxial) { dom.style.display = 'none'; return; }
+      if (d.id === 'comp' && !state.showStress) { dom.style.display = 'none'; return; }
+      projVec.copy(labelAnchors[d.id]).project(camera);
+      if (projVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { dom.style.display = 'none'; return; }
+      dom.style.display = 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px';
+      dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  /* =========================================================
+     9. LIVE 2D FOLD PROFILE & DIHEDRAL ANGLE GAUGE
+     ========================================================= */
+  const profileCanvas = document.getElementById('profile-canvas');
+  const pCtx = profileCanvas.getContext('2d');
+
+  function draw2DProfile(cls) {
+    const W = profileCanvas.width, H = profileCanvas.height;
+    pCtx.clearRect(0, 0, W, H);
+    pCtx.fillStyle = '#0f172a';
+    pCtx.fillRect(0, 0, W, H);
+
+    // Draw subtle 5-zone color strip along bottom
+    const zones = [
+      { id: 'gentle',    a0: 180, a1: 120, col: 'rgba(56,189,248,0.22)' },
+      { id: 'open',      a0: 120, a1: 70,  col: 'rgba(56,189,248,0.34)' },
+      { id: 'close',     a0: 70,  a1: 30,  col: 'rgba(56,189,248,0.48)' },
+      { id: 'tight',     a0: 30,  a1: 2,   col: 'rgba(245,158,11,0.45)' },
+      { id: 'isoclinal', a0: 2,   a1: 0,   col: 'rgba(245,158,11,0.72)' }
+    ];
+    const barY = H - 14, barH = 8, padX = 12, barW = W - padX * 2;
+    zones.forEach((z) => {
+      const x0 = padX + ((180 - z.a0) / 180) * barW;
+      const x1 = padX + ((180 - z.a1) / 180) * barW;
+      pCtx.fillStyle = z.col;
+      pCtx.fillRect(x0, barY, Math.max(2, x1 - x0), barH);
+    });
+    // Live marker on zone bar
+    const mx = padX + ((180 - state.phi) / 180) * barW;
+    pCtx.fillStyle = '#ffffff';
+    pCtx.fillRect(mx - 1.5, barY - 2, 3, barH + 4);
+
+    // Draw live 2D cross-section of the neutral layer + limb tangents!
+    const cx0 = W * 0.5, cy0 = H * 0.46, scale = 11.2;
+    const v = new THREE.Vector3();
+    pCtx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const u = -1 + (i / 40) * 2;
+      evalFoldPoint(u, 0, 3, 0, v);
+      const px = cx0 + v.x * scale;
+      const py = cy0 - v.y * scale;
+      if (i === 0) pCtx.moveTo(px, py); else pCtx.lineTo(px, py);
+    }
+    pCtx.strokeStyle = cls.amber ? '#f59e0b' : '#38bdf8';
+    pCtx.lineWidth = 3.2;
+    pCtx.stroke();
+
+    // Draw outer layer silhouette
+    pCtx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const u = -1 + (i / 40) * 2;
+      evalFoldPoint(u, 0, 5, 0, v);
+      const px = cx0 + v.x * scale;
+      const py = cy0 - v.y * scale;
+      if (i === 0) pCtx.moveTo(px, py); else pCtx.lineTo(px, py);
+    }
+    pCtx.strokeStyle = 'rgba(217, 179, 130, 0.72)';
+    pCtx.lineWidth = 1.6;
+    pCtx.stroke();
+
+    // Draw axial line tilted identically to 3D Axial Plane Dip
+    const tiltRad2D = ((90 - state.axialDip) * Math.PI) / 180;
+    const dxAx = Math.sin(tiltRad2D) * 42;
+    const dyAx = Math.cos(tiltRad2D) * 42;
+    pCtx.setLineDash([3, 3]);
+    pCtx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+    pCtx.lineWidth = 1.2;
+    pCtx.beginPath();
+    pCtx.moveTo(cx0 + dxAx, cy0 - dyAx);
+    pCtx.lineTo(cx0 - dxAx, cy0 + dyAx);
+    pCtx.stroke();
+    pCtx.setLineDash([]);
+
+    document.getElementById('profile-angle-txt').textContent = 'φ = ' + Math.round(state.phi) + '° (' + cls.name + ')';
+  }
+
+  /* =========================================================
+     10. UI WIRING, CONTROLS & MOBILE DRAWER
+     ========================================================= */
+  const slPhi = document.getElementById('sl-phi');
+  const slRad = document.getElementById('sl-rad');
+  const slApDip = document.getElementById('sl-apdip');
+  const slTime = document.getElementById('sl-time');
+
+  function updateTelemetryAndUI(cls) {
+    const phiInt = Math.round(state.phi);
+    const baseDip = (180 - state.phi) * 0.5;
+    const tiltDeg = 90 - state.axialDip;
+    const limbDip = tiltDeg === 0
+      ? baseDip.toFixed(1) + '°'
+      : Math.min(90, Math.round(baseDip + tiltDeg)) + '°/' + Math.max(0, Math.round(baseDip - tiltDeg)) + '°';
+    const dipSub = tiltDeg === 0 ? '(180°−φ)/2' : 'Steep / Gentle';
+    const shTxt = currentShorteningPct.toFixed(1) + '%';
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-phi', phiInt + '°'); set('sub-phi', cls.name);
+    set('val-dip', limbDip);      set('sub-dip', dipSub);
+    set('val-short', shTxt);
+
+    set('m-val-phi', phiInt + '°'); set('m-sub-phi', cls.name);
+    set('m-val-dip', limbDip);
+    set('m-val-short', shTxt);
+
+    const nameEl = document.getElementById('study-name');
+    nameEl.textContent = cls.name;
+    nameEl.className = 'study-name' + (cls.amber ? ' amber' : '');
+    const badgeEl = document.getElementById('study-badge');
+    badgeEl.textContent = cls.range;
+    badgeEl.className = 'badge-pill' + (cls.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = cls.desc;
+    document.getElementById('study-facts').innerHTML =
+      '<span><strong>Limb Geometry:</strong> ' + cls.limbDesc + '</span>' +
+      '<span><span class="amber-k">Bed-Length Rule:</span> Constant arc length L₀ (shortening ' + shTxt + ')</span>';
+
+    document.querySelectorAll('[data-cls]').forEach((b) => b.classList.toggle('active', b.dataset.cls === cls.id));
+  }
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-phi').textContent = Math.round(state.phi) + '°';
+    document.getElementById('lbl-rad').textContent = state.hingeR.toFixed(2) + ' km';
+    document.getElementById('lbl-apdip').textContent = state.axialDip + '°';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slPhi.value = Math.round(state.phi);
+    slRad.value = state.hingeR;
+    slApDip.value = state.axialDip;
+    slTime.value = state.time;
+  }
+
+  function selectClass(clsId) {
+    const cls = TIGHTNESS_CLASSES.find((c) => c.id === clsId);
+    if (!cls) return;
+    state.phi = cls.targetPhi;
+    state.time = Math.max(0, Math.min(1, (176 - state.phi) / 176));
+    state.playing = false;
+    updatePlayButtons();
+    syncSliderReadouts();
+    state.dirty = true;
+    if (state.mobileDrawer) renderMobileDrawer();
+  }
+  document.querySelectorAll('[data-cls]').forEach((b) => b.addEventListener('click', () => selectClass(b.dataset.cls)));
+
+  slPhi.addEventListener('input', (e) => {
+    state.phi = parseFloat(e.target.value);
+    state.time = Math.max(0, Math.min(1, (176 - state.phi) / 176));
+    state.playing = false; updatePlayButtons();
+    syncSliderReadouts(); state.dirty = true;
+  });
+  slRad.addEventListener('input', (e) => { state.hingeR = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slApDip.addEventListener('input', (e) => { state.axialDip = parseInt(e.target.value, 10); syncSliderReadouts(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => {
+    state.time = parseFloat(e.target.value);
+    state.phi = 176 * (1 - state.time);
+    state.playing = false; updatePlayButtons();
+    syncSliderReadouts(); state.dirty = true;
+  });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const togAngle = document.getElementById('tog-angle');
+  const togAxial = document.getElementById('tog-axial');
+  const togStress = document.getElementById('tog-stress');
+  togAngle.addEventListener('click', () => { state.showAngle = !state.showAngle; togAngle.classList.toggle('active', state.showAngle); state.dirty = true; });
+  togAxial.addEventListener('click', () => { state.showAxial = !state.showAxial; togAxial.classList.toggle('active', state.showAxial); state.dirty = true; });
+  togStress.addEventListener('click', () => { state.showStress = !state.showStress; togStress.classList.toggle('active', state.showStress); state.dirty = true; });
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.995) { state.time = 0; state.phi = 176; }
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    camCtrl.tTheta = 0.34; camCtrl.tPhi = 1.16; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.25, 0); camCtrl.userZoomed = false;
+    state.hingeR = 1.85; state.axialDip = 90;
+    state.showAngle = true; state.showAxial = true; state.showStress = true;
+    togAngle.classList.add('active'); togAxial.classList.add('active'); togStress.classList.add('active');
+    setViewMode('lab');
+    state.phi = 92; state.time = (176 - 92) / 176;
+    state.playing = true; updatePlayButtons();
+    syncSliderReadouts(); state.dirty = true;
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     11. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    const cls = classifyInterlimb(state.phi);
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = cls.name + ' (' + cls.range + ')';
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card amber"><span class="metric-label">Dihedral (φ)</span><span id="m-val-phi" class="metric-value">' + Math.round(state.phi) + '°</span><span id="m-sub-phi" class="metric-sub">' + cls.name + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Limb Dip</span><span id="m-val-dip" class="metric-value">' + ((180 - state.phi) * 0.5).toFixed(1) + '°</span><span class="metric-sub">(180°−φ)/2</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Shortening</span><span id="m-val-short" class="metric-value">' + currentShorteningPct.toFixed(1) + '%</span><span class="metric-sub">Const. L₀</span></div>' +
+        '</div>' +
+        '<div class="study-card"><div class="study-head"><span class="study-name">' + cls.name + '</span><span class="badge-pill">' + cls.range + '</span></div><p class="study-desc">' + cls.desc + '</p></div>';
+    } else {
+      drawerTitle.textContent = 'Tightness Classes & Angle';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div class="class-grid">' +
+          TIGHTNESS_CLASSES.map((c) => '<button class="class-btn ' + (c.amber ? 'amber ' : '') + (cls.id === c.id ? 'active' : '') + '" data-mcls="' + c.id + '" type="button">' + c.name.replace(' Fold', '') + '<span class="rng">' + c.range.replace(' – ', '–') + '</span></button>').join('') +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Interlimb Angle (φ)</span><span id="m-v-phi" class="slider-val amber">' + Math.round(state.phi) + '°</span></div><input id="m-sl-phi" class="amber-sl" type="range" min="0" max="176" step="1" value="' + Math.round(state.phi) + '"></div>' +
+        '</div>' +
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-mm="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-mm="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-mm="studio" type="button">Studio</button>' +
+        '</div></div>';
+
+      drawerBody.querySelectorAll('[data-mcls]').forEach((b) => b.addEventListener('click', () => selectClass(b.dataset.mcls)));
+      drawerBody.querySelectorAll('[data-mm]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mm); renderMobileDrawer(); }));
+      document.getElementById('m-sl-phi').addEventListener('input', (e) => {
+        state.phi = parseFloat(e.target.value);
+        state.time = Math.max(0, Math.min(1, (176 - state.phi) / 176));
+        state.playing = false; updatePlayButtons();
+        document.getElementById('m-v-phi').textContent = Math.round(state.phi) + '°';
+        syncSliderReadouts(); state.dirty = true;
+      });
+    }
+  }
+
+  /* =========================================================
+     12. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let rows = '';
+      TIGHTNESS_CLASSES.forEach((c) => {
+        rows += '<tr><td>' + c.range + '</td><td style="color:' + (c.amber ? 'var(--amber)' : 'var(--cyan)') + ';font-weight:700;">' + c.name + '</td><td>' + c.profileNote + '</td></tr>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Fleuty (1964) Fold Tightness Classification</strong> — based on the <strong>Dihedral / Interlimb Angle (φ)</strong> between the two fold limbs:</p>' +
+        '<table class="cmp-table"><thead><tr><th>Interlimb Angle (φ)</th><th>Description of Fold</th><th>Fold Profile Character</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="exp-box"><h4>How It Works &amp; What to Observe</h4><ul>' +
+          '<li><strong>Dihedral Angle Protractor:</strong> Watch the amber angle sector on the front cutaway face—two tangent rays follow the straight limbs and meet at the interlimb angle φ.</li>' +
+          '<li><strong>Bed-Length Conservation:</strong> Press <em>Play</em> to watch a rock sequence progress smoothly from <em>Gentle</em> to <em>Isoclinal</em>: total bed length stays strictly constant while the outer ends shorten inward!</li>' +
+          '<li><strong>Isoclinal Limit (2°–0°):</strong> Click <em>Isoclinal</em> to see both limbs become strictly parallel to each other and to the Axial Plane.</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     13. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.082 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.phi = 176 * (1 - state.time);
+      state.dirty = true;
+      syncSliderReadouts();
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      updateStrataGeometry(explodeSmooth);
+      updateOverlaysAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    updateAnimatedFlow(elapsedSec, explodeSmooth);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  syncSliderReadouts();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateOverlaysAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
