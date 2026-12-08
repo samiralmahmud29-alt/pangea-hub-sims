@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Fold Core &amp; Fold Profile — 3D Structural Geology Lab</title>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.90);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-hi: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-ui);
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #162033 0%, #0b1120 74%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* Floating 3D Labels */
+  #label-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 5;
+  }
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+    will-change: left, top, opacity;
+  }
+  .geo-label .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    flex-shrink: 0;
+  }
+  .geo-label.amber .dot {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  .geo-label.highlight {
+    border-color: rgba(56, 189, 248, 0.72);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+  }
+  .geo-label.amber.highlight {
+    border-color: rgba(245, 158, 11, 0.78);
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+  }
+
+  /* First-interaction Hint */
+  #interact-hint {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    color: var(--muted);
+    font-size: 11px;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+  }
+  #interact-hint.hidden { opacity: 0; }
+
+  /* Master Hide UI Floating Restore Button */
+  #show-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-hi);
+    backdrop-filter: blur(12px);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  }
+  #show-ui-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .ui-hidden #show-ui-btn { display: inline-flex; }
+  .ui-hidden .hud-el,
+  .ui-hidden #label-layer,
+  .ui-hidden #interact-hint { opacity: 0 !important; pointer-events: none !important; }
+
+  /* Desktop Glass Panels */
+  .panel {
+    position: absolute;
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.52);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 82px);
+    transition: opacity 0.22s ease;
+  }
+  #info-panel {
+    top: 14px;
+    left: 14px;
+    width: 324px;
+  }
+  #ctrl-panel {
+    top: 14px;
+    right: 14px;
+    width: 300px;
+  }
+
+  .panel-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    cursor: grab;
+    flex-shrink: 0;
+  }
+  .panel-hdr:active { cursor: grabbing; }
+  .hdr-title-wrap { min-width: 0; }
+  .lab-title {
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text);
+    line-height: 1.2;
+  }
+  .lab-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cyan);
+    margin-top: 2px;
+  }
+  .hdr-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    min-width: 26px;
+    padding: 0 7px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .icon-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.5); }
+  .icon-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  .panel-body {
+    padding: 11px 12px 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  .panel.collapsed .panel-body { display: none; }
+  .panel.collapsed .panel-hdr { border-bottom: none; }
+
+  /* Left Panel Polished Study Card */
+  .study-card {
+    background: linear-gradient(150deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.56));
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    border-left: 3px solid var(--cyan);
+    border-radius: 10px;
+    padding: 9px 10px;
+  }
+  .study-card.amber-accent {
+    border-left-color: var(--amber);
+    border-color: rgba(245, 158, 11, 0.24);
+  }
+  .study-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+  .study-card.amber-accent .study-tag { color: var(--amber); }
+  .study-desc {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.46;
+    color: #cbd5e1;
+  }
+
+  /* 3 Live Telemetry Metric Cards */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+  .metric-card {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.80), rgba(15, 23, 42, 0.75));
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 10px;
+    padding: 8px 6px 7px;
+    text-align: center;
+  }
+  .metric-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyan), rgba(56, 189, 248, 0.25));
+  }
+  .metric-card.amber::before {
+    background: linear-gradient(90deg, var(--amber), rgba(245, 158, 11, 0.25));
+  }
+  .m-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .m-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-top: 3px;
+    line-height: 1.15;
+  }
+  .metric-card.amber .m-val { color: #fcd34d; }
+  .m-sub {
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Practical Field Thickness Comparison Strip */
+  .field-box {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: rgba(11, 17, 32, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 9px;
+    padding: 6px 8px;
+  }
+  .field-item { text-align: center; }
+  .field-k {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .field-v {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #e2e8f0;
+    margin-top: 2px;
+  }
+  .field-v.cyan { color: var(--cyan); }
+  .field-v.amber { color: #fcd34d; }
+
+  /* Live 2D Profile + Map Diagram */
+  .diagram-box {
+    background: rgba(11, 17, 32, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 10px;
+    padding: 8px 8px 6px;
+  }
+  .diagram-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .diagram-hdr span.accent { color: var(--cyan); }
+  #profile-2d-canvas {
+    display: block;
+    width: 100%;
+    height: 138px;
+    border-radius: 6px;
+  }
+
+  /* Strata Legend Strip */
+  .strata-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-top: 1px;
+  }
+  .strata-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 10px;
+    color: #cbd5e1;
+  }
+  .strata-chip.is-core {
+    border-color: rgba(245, 158, 11, 0.65);
+    background: rgba(245, 158, 11, 0.15);
+    color: #fde68a;
+    font-weight: 600;
+  }
+  .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Right Controls Styling */
+  .sec-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .pill-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .pill-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .pill-btn {
+    padding: 7px 6px;
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill-btn:hover {
+    border-color: rgba(56, 189, 248, 0.5);
+    color: var(--text);
+  }
+  .pill-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--cyan);
+    color: var(--cyan);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
+  }
+  .pill-btn.amber.active {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: var(--amber);
+    color: #fcd34d;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.18);
+  }
+
+  .slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .slider-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--cyan);
+  }
+  .slider-help {
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.3;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    cursor: pointer;
+  }
+
+  .toggle-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+
+  /* Bottom Desktop Timeline Dock */
+  #timeline-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 28px rgba(2, 6, 23, 0.52);
+    max-width: calc(100% - 28px);
+  }
+  .tl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .tl-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .tl-btn.primary {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .tl-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  #tl-scrub { width: 130px; }
+  .tl-time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--amber);
+    min-width: 56px;
+    text-align: right;
+  }
+
+  /* Mobile Slim Top Bar & Bottom Sheet */
+  #mobile-bar {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 36px;
+    z-index: 30;
+    padding: 0 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--glass-strong);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mob-title {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mob-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .mob-btn {
+    padding: 4px 7px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mob-btn.active {
+    border-color: var(--cyan);
+    color: var(--cyan);
+    background: rgba(56, 189, 248, 0.16);
+  }
+
+  #mobile-sheet {
+    display: none;
+    position: absolute;
+    left: 8px; right: 8px; bottom: 54px;
+    max-height: 45%;
+    z-index: 28;
+    background: var(--glass-strong);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #mobile-sheet.open { display: flex; }
+  .sheet-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--cyan);
+    flex-shrink: 0;
+  }
+  .sheet-close {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #mobile-sheet-body {
+    padding: 10px 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Student Guide Modal */
+  #guide-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(6px);
+  }
+  #guide-modal.open { display: flex; }
+  .guide-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 86%;
+    overflow-y: auto;
+    background: #0f172a;
+    border: 1px solid var(--border-hi);
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .guide-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .guide-top h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--cyan);
+    letter-spacing: 0.03em;
+  }
+  .guide-sec {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .guide-sec h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--amber);
+  }
+  .guide-sec p, .guide-sec li {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    margin: 4px 0;
+  }
+  .guide-sec ul { padding-left: 18px; margin: 4px 0; }
+  .guide-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    margin-top: 6px;
+  }
+  .guide-table th, .guide-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+  }
+  .guide-table th { color: var(--cyan); font-weight: 700; }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #info-panel, #ctrl-panel { display: none !important; }
+    #mobile-bar { display: flex; }
+    #timeline-bar {
+      bottom: 8px;
+      padding: 5px 9px;
+      gap: 6px;
+    }
+    #tl-scrub, #btn-reset-tl, #btn-orbit, .tl-time { display: none; }
+    .geo-label { font-size: 10px; padding: 3px 7px; }
+    #interact-hint { bottom: 50px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="label-layer"></div>
+  <div id="interact-hint">Drag to rotate • Scroll/Pinch to zoom</div>
+
+  <button id="show-ui-btn" type="button" title="Restore Interface (H)">Show UI</button>
+
+  <!-- Mobile / Small-Embed Top Bar -->
+  <div id="mobile-bar" class="hud-el">
+    <div class="mob-title">Fold Core &amp; Profile</div>
+    <div class="mob-btns">
+      <button class="mob-btn" id="mob-info-btn" type="button">Info</button>
+      <button class="mob-btn" id="mob-ctrl-btn" type="button">Controls</button>
+      <button class="mob-btn" id="mob-lbl-btn" type="button">Labels</button>
+      <button class="mob-btn" id="mob-guide-btn" type="button">?</button>
+      <button class="mob-btn" id="mob-hide-btn" type="button">Hide UI</button>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Sheet -->
+  <div id="mobile-sheet" class="hud-el">
+    <div class="sheet-hdr">
+      <span id="mobile-sheet-title">Controls</span>
+      <button class="sheet-close" id="mobile-sheet-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="mobile-sheet-body"></div>
+  </div>
+
+  <!-- Desktop Left Panel: Info & Telemetry -->
+  <section id="info-panel" class="panel hud-el">
+    <div class="panel-hdr" data-drag="info-panel">
+      <div class="hdr-title-wrap">
+        <div class="lab-title">Fold Core &amp; Fold Profile</div>
+        <div class="lab-sub">Inner Core Stratigraphy &amp; True Profile Cut</div>
+      </div>
+      <div class="hdr-actions">
+        <button class="icon-btn" id="btn-guide" type="button" title="Student Guide">?</button>
+        <button class="icon-btn" id="btn-col-info" type="button" title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="panel-body" id="info-content">
+      <div class="study-card" id="study-card">
+        <div class="study-tag" id="study-tag">Anticline • Core &amp; Profile</div>
+        <p class="study-desc" id="study-desc">
+          The <strong>Fold Core</strong> is the innermost rock enclosed on the concave side. Toggle <strong>Profile Cut</strong> to physically slice the block at 90° to the hinge and expose the true undistorted profile.
+        </p>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card amber">
+          <div class="m-label">Fold Core</div>
+          <div class="m-val" id="val-core">Oldest</div>
+          <div class="m-sub" id="sub-core">Deep Bedrock</div>
+        </div>
+        <div class="metric-card">
+          <div class="m-label">Profile Dip</div>
+          <div class="m-val" id="val-pdip">62°</div>
+          <div class="m-sub" id="sub-pdip">⊥ Hinge (β=28°)</div>
+        </div>
+        <div class="metric-card">
+          <div class="m-label">Vert. Stretch</div>
+          <div class="m-val" id="val-dist">1.13×</div>
+          <div class="m-sub" id="sub-dist">1 / cos(β)</div>
+        </div>
+      </div>
+
+      <!-- Practical Field Thickness Comparison -->
+      <div class="field-box" title="Practical field comparison for a single 100 m thick bed">
+        <div class="field-item">
+          <div class="field-k">True Bed (t)</div>
+          <div class="field-v cyan" id="fld-true">100 m</div>
+        </div>
+        <div class="field-item">
+          <div class="field-k">Vert. Drill (tᵥ)</div>
+          <div class="field-v" id="fld-vert">113 m</div>
+        </div>
+        <div class="field-item">
+          <div class="field-k">Map Width (W)</div>
+          <div class="field-v amber" id="fld-map">213 m</div>
+        </div>
+      </div>
+
+      <div class="diagram-box">
+        <div class="diagram-hdr">
+          <span>True Profile (<span class="accent">⊥ Hinge</span>)</span>
+          <span>Map Outcrop (<span class="accent">Top</span>)</span>
+        </div>
+        <canvas id="profile-2d-canvas" width="560" height="276"></canvas>
+      </div>
+
+      <div class="strata-strip" id="strata-strip"></div>
+    </div>
+  </section>
+
+  <!-- Desktop Right Panel: Interactive Controls -->
+  <section id="ctrl-panel" class="panel hud-el">
+    <div class="panel-hdr" data-drag="ctrl-panel">
+      <div class="hdr-title-wrap">
+        <div class="lab-title">Lab Controls</div>
+        <div class="lab-sub">Profile Cutaway, Plunge &amp; Core</div>
+      </div>
+      <div class="hdr-actions">
+        <button class="icon-btn" id="btn-hide-ui" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" id="btn-col-ctrl" type="button" title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="panel-body" id="ctrl-content">
+      <div>
+        <div class="sec-label">Fold Type &amp; Section Cut</div>
+        <div class="pill-row">
+          <button class="pill-btn amber active" data-fold="anticline" type="button">Anticline</button>
+          <button class="pill-btn amber" data-fold="syncline" type="button">Syncline</button>
+        </div>
+        <div class="pill-row" style="margin-top:6px;">
+          <button class="pill-btn active" id="btn-profile-cut" type="button">Profile Slice</button>
+          <button class="pill-btn" id="btn-full-block" type="button">Vertical Cut</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-label">Stage Presets</div>
+        <div class="pill-row cols-3">
+          <button class="pill-btn" data-preset="horizontal" type="button">Horizontal</button>
+          <button class="pill-btn active" data-preset="plunging" type="button">Plunging</button>
+          <button class="pill-btn" data-preset="steep" type="button">Steep</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-label">Element Spotlight</div>
+        <div class="pill-row cols-3">
+          <button class="pill-btn active" data-spot="all" type="button">All</button>
+          <button class="pill-btn amber" data-spot="core" type="button">Fold Core</button>
+          <button class="pill-btn" data-spot="profile" type="button">Profile Plane</button>
+          <button class="pill-btn" data-spot="hinge" type="button">Hinge Line</button>
+          <button class="pill-btn" data-spot="map" type="button">Map Outcrop</button>
+          <button class="pill-btn" data-spot="vertical" type="button">Vert. Drill</button>
+        </div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span>Fold Tightening</span>
+          <span class="slider-val" id="lbl-amp">68%</span>
+        </div>
+        <input id="sl-amp" type="range" min="15" max="100" step="1" value="68" />
+        <div class="slider-help">Shortens strata with conserved bed length, tightening the core.</div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span>Hinge Plunge (β)</span>
+          <span class="slider-val" id="lbl-plunge">28°</span>
+        </div>
+        <input id="sl-plunge" type="range" min="0" max="45" step="1" value="28" />
+        <div class="slider-help">Tilts the fold axis; the Profile Slice stays locked at 90° to the hinge.</div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-top">
+          <span>Profile Slice Position</span>
+          <span class="slider-val" id="lbl-slice">0.0 m</span>
+        </div>
+        <input id="sl-slice" type="range" min="-80" max="80" step="1" value="0" />
+        <div class="slider-help">Slides the perpendicular Profile Cut smoothly along the hinge line.</div>
+      </div>
+
+      <div>
+        <div class="sec-label">View Mode</div>
+        <div class="pill-row cols-3">
+          <button class="pill-btn active" data-view="lab" type="button">Lab</button>
+          <button class="pill-btn" data-view="exploded" type="button">Exploded</button>
+          <button class="pill-btn" data-view="studio" type="button">Studio</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-label">Camera &amp; Overlays</div>
+        <div class="pill-row cols-3">
+          <button class="pill-btn" id="cam-oblique" type="button">3D View</button>
+          <button class="pill-btn" id="cam-plunge" type="button">Down-Plunge</button>
+          <button class="pill-btn" id="cam-top" type="button">Map View</button>
+        </div>
+        <div class="toggle-row" style="margin-top:6px;">
+          <button class="pill-btn active" id="btn-labels" type="button">Labels: ON</button>
+          <button class="pill-btn" id="btn-reset-view" type="button">Reset View</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Video-Style Looping Timeline Bar -->
+  <div id="timeline-bar" class="hud-el">
+    <button class="tl-btn primary" id="btn-play" type="button" title="Play / Pause (Space)">Pause</button>
+    <input id="tl-scrub" type="range" min="15" max="100" step="0.5" value="68" aria-label="Simulation timeline" />
+    <span class="tl-time" id="tl-age">3.4 Myr</span>
+    <button class="tl-btn active" id="btn-loop" type="button">Loop</button>
+    <button class="tl-btn" id="btn-speed" type="button">1x</button>
+    <button class="tl-btn" id="btn-orbit" type="button">Auto-Orbit</button>
+    <button class="tl-btn" id="btn-reset-tl" type="button">Reset</button>
+  </div>
+
+  <!-- Student Guide Modal -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-label="Student Guide">
+    <div class="guide-card">
+      <div class="guide-top">
+        <h2>Student Guide: Fold Core &amp; Fold Profile</h2>
+        <button class="sheet-close" id="guide-close" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p style="font-size:12px;color:#cbd5e1;margin:0 0 8px;">
+        Field geologists use <strong>Fold Core stratigraphy</strong> and <strong>True Fold Profiles</strong> to identify traps for hydrocarbons (anticline cores), groundwater basins (syncline cores), and true bed thickness before drilling.
+      </p>
+      <table class="guide-table">
+        <thead>
+          <tr><th>Term</th><th>Practical Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Fold Core</strong></td><td>The inner rock enclosed on the concave side of the fold (under inner-arc compression).</td></tr>
+          <tr><td><strong>Anticline Core</strong></td><td>Contains the <strong>oldest</strong> rock (Deep Bedrock) in normal stratigraphy; classic oil &amp; gas trap.</td></tr>
+          <tr><td><strong>Syncline Core</strong></td><td>Contains the <strong>youngest</strong> rock (Upper Sandstone); often forms groundwater aquifers.</td></tr>
+          <tr><td><strong>True Fold Profile</strong></td><td>Cross-section cut strictly <strong>perpendicular (90°) to the hinge line</strong> (dip = 90° − β).</td></tr>
+          <tr><td><strong>Apparent Thickness</strong></td><td>Vertical drilling through a plunging bed measures <code>t / cos(β)</code>; horizontal map width is <code>t / sin(β)</code>.</td></tr>
+        </tbody>
+      </table>
+      <div class="guide-sec">
+        <h3>Try These 3 Practical Field Checks</h3>
+        <ul>
+          <li><strong>1. Slice the Rock at 90°:</strong> Toggle between <strong>Profile Slice</strong> and <strong>Vertical Cut</strong> with β = 30°–45°. Watch how the tilted Profile Slice exposes the true undistorted thickness right on the solid rock face!</li>
+          <li><strong>2. Check Drill-Hole Error:</strong> Spotlight <strong>Vert. Drill</strong> and raise <strong>Hinge Plunge (β)</strong> to <code>45°</code>. Notice a <code>100 m</code> true bed measures <code>141 m</code> in a vertical borehole!</li>
+          <li><strong>3. Use Down-Plunge Projection:</strong> Click <strong>Down-Plunge</strong> to look straight down the hinge axis—every plunging fold reveals its exact true profile from this angle.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  const root = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelLayer = document.getElementById('label-layer');
+  const p2dCanvas = document.getElementById('profile-2d-canvas');
+  const p2dCtx = p2dCanvas.getContext('2d');
+
+  // --- Brand-Locked Sedimentary Strata ---
+  const STRATA = [
+    { name: 'Deep Bedrock',    color: 0x3c4c63, hex: '#3c4c63', rough: 0.90 },
+    { name: 'Limestone',       color: 0x9ca3af, hex: '#9ca3af', rough: 0.78 },
+    { name: 'Shale',           color: 0x7d6b5d, hex: '#7d6b5d', rough: 0.86 },
+    { name: 'Siltstone',       color: 0xc99b63, hex: '#c99b63', rough: 0.82 },
+    { name: 'Upper Sandstone', color: 0xb8895a, hex: '#b8895a', rough: 0.80 }
+  ];
+  const N_LAYERS = STRATA.length;
+  const LAYER_THICK = 0.68;
+  const L_HALF_CONSERVED = 5.65;
+  const BLOCK_L = 10.6;
+  const Y_BASE = -2.25;
+  const Y_TOP = 2.05;
+
+  // Lightweight, crisp mesh resolution for locked 60fps performance
+  const isMobileInit = root.clientWidth <= 768 || root.clientHeight <= 540;
+  const NU = isMobileInit ? 36 : 52;
+  const NZ = isMobileInit ? 14 : 20;
+
+  // --- Simulation State ---
+  const state = {
+    foldType: 'anticline', // 'anticline' | 'syncline'
+    profileSliceOn: true,  // true = physically slice solid block on True Profile Plane!
+    sliceBlend: 1,
+    spotlight: 'all',      // 'all' | 'core' | 'profile' | 'hinge' | 'map' | 'vertical'
+    viewMode: 'lab',       // 'lab' | 'exploded' | 'studio'
+    targetAmpPct: 68,
+    ampPct: 68,
+    targetPlunge: 28,
+    plungeDeg: 28,
+    targetSlice: 0,
+    sliceFrac: 0,
+    playing: true,
+    loop: true,
+    animPhase: Math.acos(1 - 2 * ((68 - 22) / 74)), // smooth cosine phase
+    speedIdx: 1,
+    speeds: [0.5, 1, 2],
+    autoOrbit: false,
+    labelsOn: !isMobileInit,
+    uiHidden: false,
+    interacted: false,
+    explodeAmt: 0,
+    clockSec: 0,
+    lastGeomKey: '',
+    last2DKey: ''
+  };
+
+  // --- Three.js Renderer, Scene & Lighting ---
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  // Brand-Locked 3-Point Lighting Rig
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-10, 16, 12);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 45;
+  const sCam = 11;
+  keyLight.shadow.camera.left = -sCam;
+  keyLight.shadow.camera.right = sCam;
+  keyLight.shadow.camera.top = sCam;
+  keyLight.shadow.camera.bottom = -sCam;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  scene.add(new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85));
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(10, 8, -14);
+  scene.add(rimLight);
+
+  // Dark Studio Floor Plane + Subtle Grid
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.95, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = Y_BASE - 0.85;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const floorGrid = new THREE.GridHelper(28, 28, 0x1e3a5f, 0x152238);
+  floorGrid.position.y = Y_BASE - 0.83;
+  floorGrid.material.opacity = 0.35;
+  floorGrid.material.transparent = true;
+  scene.add(floorGrid);
+
+  // --- Procedural Sedimentary Rock Texture ---
+  function makeRockTexture(hexStr) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = hexStr;
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 2) {
+      const a = 0.035 + Math.random() * 0.045;
+      ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(11,17,32,${a * 1.4})`;
+      ctx.fillRect(0, y, 128, 1 + Math.floor(Math.random() * 2));
+    }
+    for (let i = 0; i < 360; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 2);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // --- Watertight Solid Volumetric Stratum Builder (6 closed faces) ---
+  function createSolidStratum(def) {
+    const topV = (NU + 1) * (NZ + 1);
+    const botV = (NU + 1) * (NZ + 1);
+    const fbV  = (NU + 1) * 2;
+    const lrV  = (NZ + 1) * 2;
+    const totalVerts = topV + botV + fbV * 2 + lrV * 2;
+
+    const pos = new Float32Array(totalVerts * 3);
+    const uvs = new Float32Array(totalVerts * 2);
+    const idx = [];
+
+    const offTop = 0;
+    const offBot = offTop + topV;
+    const offFront = offBot + botV;
+    const offBack = offFront + fbV;
+    const offLeft = offBack + fbV;
+    const offRight = offLeft + lrV;
+
+    for (let j = 0; j <= NZ; j++) {
+      for (let i = 0; i <= NU; i++) {
+        const vt = offTop + j * (NU + 1) + i;
+        uvs[vt * 2] = i / NU; uvs[vt * 2 + 1] = j / NZ;
+        const vb = offBot + j * (NU + 1) + i;
+        uvs[vb * 2] = i / NU; uvs[vb * 2 + 1] = j / NZ;
+      }
+    }
+    for (let j = 0; j < NZ; j++) {
+      for (let i = 0; i < NU; i++) {
+        const a = offTop + j * (NU + 1) + i, b = a + 1, c = a + (NU + 1), d = c + 1;
+        idx.push(a, c, b, b, c, d);
+        const e = offBot + j * (NU + 1) + i, f = e + 1, g = e + (NU + 1), h = g + 1;
+        idx.push(e, f, g, f, h, g);
+      }
+    }
+    for (let i = 0; i <= NU; i++) {
+      const fT = offFront + i * 2;
+      uvs[fT * 2] = i / NU; uvs[fT * 2 + 1] = 1;
+      uvs[(fT + 1) * 2] = i / NU; uvs[(fT + 1) * 2 + 1] = 0;
+      const bT = offBack + i * 2;
+      uvs[bT * 2] = i / NU; uvs[bT * 2 + 1] = 1;
+      uvs[(bT + 1) * 2] = i / NU; uvs[(bT + 1) * 2 + 1] = 0;
+    }
+    for (let i = 0; i < NU; i++) {
+      const f0 = offFront + i * 2;
+      idx.push(f0, f0 + 1, f0 + 2, f0 + 2, f0 + 1, f0 + 3);
+      const b0 = offBack + i * 2;
+      idx.push(b0, b0 + 2, b0 + 1, b0 + 2, b0 + 3, b0 + 1);
+    }
+    for (let j = 0; j <= NZ; j++) {
+      const lT = offLeft + j * 2;
+      uvs[lT * 2] = j / NZ; uvs[lT * 2 + 1] = 1;
+      uvs[(lT + 1) * 2] = j / NZ; uvs[(lT + 1) * 2 + 1] = 0;
+      const rT = offRight + j * 2;
+      uvs[rT * 2] = j / NZ; uvs[rT * 2 + 1] = 1;
+      uvs[(rT + 1) * 2] = j / NZ; uvs[(rT + 1) * 2 + 1] = 0;
+    }
+    for (let j = 0; j < NZ; j++) {
+      const l0 = offLeft + j * 2;
+      idx.push(l0, l0 + 1, l0 + 2, l0 + 2, l0 + 1, l0 + 3);
+      const r0 = offRight + j * 2;
+      idx.push(r0, r0 + 2, r0 + 1, r0 + 2, r0 + 3, r0 + 1);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: makeRockTexture(def.hex),
+      roughness: def.rough,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    return { mesh, geo, mat, pos, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  const blockGroup = new THREE.Group();
+  scene.add(blockGroup);
+  const strataMeshes = STRATA.map((s) => {
+    const obj = createSolidStratum(s);
+    blockGroup.add(obj.mesh);
+    return obj;
+  });
+
+  // --- Structural Overlays Group ---
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+
+  // 1. True Fold Profile Plane Frame & Contact Traces (⊥ Hinge)
+  const profilePlaneGroup = new THREE.Group();
+  overlayGroup.add(profilePlaneGroup);
+
+  const profilePlaneMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false
+  });
+  const profilePlaneMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), profilePlaneMat);
+  profilePlaneGroup.add(profilePlaneMesh);
+
+  const profileBorderPts = new Float32Array(5 * 3);
+  const profileBorderGeo = new THREE.BufferGeometry();
+  profileBorderGeo.setAttribute('position', new THREE.BufferAttribute(profileBorderPts, 3));
+  const profileBorderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
+  profilePlaneGroup.add(new THREE.Line(profileBorderGeo, profileBorderMat));
+
+  const PROFILE_SAMPLES = 52;
+  const profileTraces = [];
+  for (let k = 0; k <= N_LAYERS; k++) {
+    const arr = new Float32Array((PROFILE_SAMPLES + 1) * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const m = new THREE.LineBasicMaterial({
+      color: (k === 0 || k === 1 || k === 4 || k === 5) ? 0x38bdf8 : 0xe0f2fe,
+      transparent: true, opacity: 0.85
+    });
+    const line = new THREE.Line(g, m);
+    profilePlaneGroup.add(line);
+    profileTraces.push({ line, geo: g, arr, mat: m });
+  }
+
+  // Fold Core Glow Ribbon on the True Profile Plane
+  const coreRibbonVerts = new Float32Array((PROFILE_SAMPLES + 1) * 2 * 3);
+  const coreRibbonIdx = [];
+  for (let i = 0; i < PROFILE_SAMPLES; i++) {
+    const a = i * 2;
+    coreRibbonIdx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+  }
+  const coreRibbonGeo = new THREE.BufferGeometry();
+  coreRibbonGeo.setAttribute('position', new THREE.BufferAttribute(coreRibbonVerts, 3));
+  coreRibbonGeo.setIndex(coreRibbonIdx);
+  const coreRibbonMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false
+  });
+  profilePlaneGroup.add(new THREE.Mesh(coreRibbonGeo, coreRibbonMat));
+
+  // 2. Plunging Fold Hinge Line + 90° Right-Angle Bracket + Plunge Wedge
+  const hingeTubeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+  const hingeTubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1, 10), hingeTubeMat);
+  overlayGroup.add(hingeTubeMesh);
+
+  const perpPts = new Float32Array(3 * 3);
+  const perpGeo = new THREE.BufferGeometry();
+  perpGeo.setAttribute('position', new THREE.BufferAttribute(perpPts, 3));
+  const perpMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.95 });
+  overlayGroup.add(new THREE.Line(perpGeo, perpMat));
+
+  const horizRefPts = new Float32Array(2 * 3);
+  const horizRefGeo = new THREE.BufferGeometry();
+  horizRefGeo.setAttribute('position', new THREE.BufferAttribute(horizRefPts, 3));
+  const horizRefLine = new THREE.Line(
+    horizRefGeo,
+    new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.72 })
+  );
+  overlayGroup.add(horizRefLine);
+
+  const WEDGE_SEGS = 14;
+  const wedgeVerts = new Float32Array((WEDGE_SEGS + 2) * 3);
+  const wedgeIdx = [];
+  for (let i = 1; i <= WEDGE_SEGS; i++) wedgeIdx.push(0, i, i + 1);
+  const wedgeGeo = new THREE.BufferGeometry();
+  wedgeGeo.setAttribute('position', new THREE.BufferAttribute(wedgeVerts, 3));
+  wedgeGeo.setIndex(wedgeIdx);
+  const plungeWedge = new THREE.Mesh(
+    wedgeGeo,
+    new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })
+  );
+  overlayGroup.add(plungeWedge);
+
+  // 3. Practical Vertical Borehole / Drill Line (shows vertical apparent thickness vs true profile!)
+  const drillGroup = new THREE.Group();
+  overlayGroup.add(drillGroup);
+  const drillRodMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85 });
+  const drillRod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, Y_TOP - Y_BASE + 1.1, 10), drillRodMat);
+  drillGroup.add(drillRod);
+  const drillCollar = new THREE.Mesh(
+    new THREE.RingGeometry(0.14, 0.24, 20),
+    new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+  );
+  drillCollar.rotation.x = -Math.PI / 2;
+  drillGroup.add(drillCollar);
+
+  // 4. Sleek Compression Streamlines & Flat Chevrons (NO clunky cylinder+cone arrows)
+  const stressGroup = new THREE.Group();
+  overlayGroup.add(stressGroup);
+
+  const N_STREAM = 64;
+  const streamPos = new Float32Array(N_STREAM * 3);
+  const streamMeta = [];
+  for (let i = 0; i < N_STREAM; i++) {
+    streamMeta.push({
+      side: i < N_STREAM / 2 ? -1 : 1,
+      zFrac: (Math.random() - 0.5) * 0.82,
+      yOff: (Math.random() - 0.5) * 1.5,
+      phase: Math.random()
+    });
+  }
+  const streamGeo = new THREE.BufferGeometry();
+  streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPos, 3));
+  stressGroup.add(new THREE.Points(streamGeo, new THREE.PointsMaterial({
+    color: 0xf59e0b, size: 0.16, transparent: true, opacity: 0.8, depthWrite: false
+  })));
+
+  function makeChevronMesh(dirX) {
+    const shape = new THREE.Shape();
+    shape.moveTo(0.45 * dirX, 0);
+    shape.lineTo(-0.18 * dirX, 0.32);
+    shape.lineTo(-0.02 * dirX, 0);
+    shape.lineTo(-0.18 * dirX, -0.32);
+    shape.closePath();
+    const mesh = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    return mesh;
+  }
+  const chevrons = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) {
+      const m = makeChevronMesh(-side);
+      stressGroup.add(m);
+      chevrons.push({ mesh: m, side, idx: k });
+    }
+  }
+
+  // --- Fast Cached Bed-Length Conservation Lookup Table ---
+  const WHALF_LUT_N = 100;
+  const wHalfLUT = new Float32Array(WHALF_LUT_N + 1);
+  (function buildWHalfLUT() {
+    for (let idx = 0; idx <= WHALF_LUT_N; idx++) {
+      const A = (idx / WHALF_LUT_N) * 2.0;
+      if (A < 0.001) { wHalfLUT[idx] = L_HALF_CONSERVED; continue; }
+      let lo = 1.6, hi = L_HALF_CONSERVED;
+      for (let it = 0; it < 16; it++) {
+        const mid = 0.5 * (lo + hi);
+        let len = 0;
+        const steps = 32, ds = 1 / steps;
+        for (let i = 0; i < steps; i++) {
+          const s = (i + 0.5) * ds;
+          const dv = Math.PI * A * Math.sin(Math.PI * s);
+          len += Math.sqrt(mid * mid + dv * dv) * ds;
+        }
+        if (len > L_HALF_CONSERVED) hi = mid; else lo = mid;
+      }
+      wHalfLUT[idx] = 0.5 * (lo + hi);
+    }
+  })();
+
+  function getHalfWidthFast(A) {
+    const t = Math.max(0, Math.min(1, A / 2.0)) * WHALF_LUT_N;
+    const i0 = Math.floor(t);
+    const i1 = Math.min(WHALF_LUT_N, i0 + 1);
+    return wHalfLUT[i0] + (wHalfLUT[i1] - wHalfLUT[i0]) * (t - i0);
+  }
+
+  // --- Geometry Snapshot ---
+  const geomCache = {
+    A: 1.35, wHalf: 4.8, betaRad: 0.48, dir: 1, vBase0: -1.65,
+    hingeFrontPt: new THREE.Vector3(),
+    profileCenter: new THREE.Vector3(),
+    coreLabelPt: new THREE.Vector3(),
+    mapLabelPt: new THREE.Vector3(),
+    drillLabelPt: new THREE.Vector3()
+  };
+
+  function getFoldParams() {
+    const dir = state.foldType === 'anticline' ? 1 : -1;
+    const A = 0.28 + (state.ampPct / 100) * 1.48;
+    const wHalf = getHalfWidthFast(A);
+    const betaRad = state.plungeDeg * Math.PI / 180;
+    const vBase0 = dir > 0 ? (-1.78 - 0.12 * A) : (-1.55 + 0.14 * A);
+    return { dir, A, wHalf, betaRad, vBase0 };
+  }
+
+  function interfaceYWorld(k, x, z, p) {
+    const s = Math.max(-1, Math.min(1, x / p.wHalf));
+    const v = p.vBase0 + k * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s);
+    return (v - z * Math.sin(p.betaRad)) / Math.cos(p.betaRad);
+  }
+
+  // Reusable scratch arrays (zero GC churn!)
+  const xsScratch = new Float32Array(NU + 1);
+  const cosPiS = new Float32Array(NU + 1);
+  for (let i = 0; i <= NU; i++) cosPiS[i] = Math.cos(Math.PI * ((i / NU) * 2 - 1));
+
+  // --- Update All 5 Watertight Strata (with Smooth Tilted True Profile Cutaway!) ---
+  function updateGeometry() {
+    const p = getFoldParams();
+    geomCache.A = p.A; geomCache.wHalf = p.wHalf; geomCache.betaRad = p.betaRad;
+    geomCache.dir = p.dir; geomCache.vBase0 = p.vBase0;
+
+    const zHalf = BLOCK_L * 0.5;
+    const zBack = -zHalf;
+    const cosB = Math.cos(p.betaRad);
+    const sinB = Math.sin(p.betaRad);
+    const invCosB = 1 / cosB;
+    const expGap = state.explodeAmt * 0.62;
+    const coreIdx = p.dir > 0 ? 0 : N_LAYERS - 1;
+    const sb = state.sliceBlend;
+
+    // Exact w0 of the True Profile Plane (perpendicular to hinge)
+    const zCenter = state.sliceFrac * (zHalf * 0.56);
+    const yMidRef = (Y_BASE + Y_TOP) * 0.5;
+    const w0 = -yMidRef * sinB + zCenter * cosB;
+
+    for (let i = 0; i <= NU; i++) xsScratch[i] = ((i / NU) * 2 - 1) * p.wHalf;
+
+    // Helper: front Z at elevation y, smoothly blending vertical wall (+zHalf) -> tilted Profile Plane (w=w0)
+    function getFrontZ(yVal) {
+      if (sb < 0.001) return zHalf;
+      const zPlane = Math.max(zBack + 1.0, Math.min(zHalf, (w0 + yVal * sinB) * invCosB));
+      return zHalf + (zPlane - zHalf) * sb;
+    }
+
+    // Helper: evaluate stratum interface k at (i, tJ in [0,1]) with watertight tilted front slice
+    function evalInterfaceAt(k, i, tJ, botCap, topCap) {
+      const v = p.vBase0 + k * LAYER_THICK + p.dir * p.A * cosPiS[i];
+      // Exact front point on tilted plane or vertical face
+      let zFront;
+      if (sb < 0.001) {
+        zFront = zHalf;
+      } else {
+        const yOnPlane = Math.max(botCap, Math.min(topCap, v * cosB - w0 * sinB));
+        const zOnPlane = Math.max(zBack + 1.0, Math.min(zHalf, (w0 + yOnPlane * sinB) * invCosB));
+        zFront = zHalf + (zOnPlane - zHalf) * sb;
+      }
+      const z = zBack + tJ * (zFront - zBack);
+      const yRaw = (v - z * sinB) * invCosB;
+      const y = Math.max(botCap, Math.min(topCap, yRaw));
+      return { y, z };
+    }
+
+    for (let k = 0; k < N_LAYERS; k++) {
+      const obj = strataMeshes[k];
+      const pos = obj.pos;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = obj.offsets;
+      const yExplode = (k - 2) * expGap;
+
+      const topCap = Y_TOP - k * 0.0028;
+      const botCap = Y_BASE + (N_LAYERS - 1 - k) * 0.0028;
+
+      // Top & Bottom Surfaces
+      for (let j = 0; j <= NZ; j++) {
+        const tJ = j / NZ;
+        const rowOff = j * (NU + 1);
+        for (let i = 0; i <= NU; i++) {
+          const x = xsScratch[i];
+          const botPt = evalInterfaceAt(k, i, tJ, botCap, topCap);
+          const topPt = evalInterfaceAt(k + 1, i, tJ, botCap, topCap);
+
+          const idxT = (offTop + rowOff + i) * 3;
+          pos[idxT] = x; pos[idxT + 1] = topPt.y + yExplode; pos[idxT + 2] = topPt.z;
+
+          const idxB = (offBot + rowOff + i) * 3;
+          pos[idxB] = x; pos[idxB + 1] = botPt.y + yExplode; pos[idxB + 2] = botPt.z;
+        }
+      }
+
+      // Front Cutaway Wall (tJ = 1 — lies EXACTLY on tilted True Profile Plane when Profile Slice is ON!)
+      // & Back Cutaway Wall (tJ = 0)
+      for (let i = 0; i <= NU; i++) {
+        const x = xsScratch[i];
+        const fBot = evalInterfaceAt(k, i, 1, botCap, topCap);
+        const fTop = evalInterfaceAt(k + 1, i, 1, botCap, topCap);
+        const fT = (offFront + i * 2) * 3;
+        pos[fT]     = x; pos[fT + 1] = fTop.y + yExplode; pos[fT + 2] = fTop.z;
+        pos[fT + 3] = x; pos[fT + 4] = fBot.y + yExplode; pos[fT + 5] = fBot.z;
+
+        const bBot = evalInterfaceAt(k, i, 0, botCap, topCap);
+        const bTop = evalInterfaceAt(k + 1, i, 0, botCap, topCap);
+        const bT = (offBack + i * 2) * 3;
+        pos[bT]     = x; pos[bT + 1] = bTop.y + yExplode; pos[bT + 2] = bTop.z;
+        pos[bT + 3] = x; pos[bT + 4] = bBot.y + yExplode; pos[bT + 5] = bBot.z;
+      }
+
+      // Left (-X, i=0) & Right (+X, i=NU) Cutaway Walls
+      for (let j = 0; j <= NZ; j++) {
+        const tJ = j / NZ;
+        const lBot = evalInterfaceAt(k, 0, tJ, botCap, topCap);
+        const lTop = evalInterfaceAt(k + 1, 0, tJ, botCap, topCap);
+        const lT = (offLeft + j * 2) * 3;
+        pos[lT]     = -p.wHalf; pos[lT + 1] = lTop.y + yExplode; pos[lT + 2] = lTop.z;
+        pos[lT + 3] = -p.wHalf; pos[lT + 4] = lBot.y + yExplode; pos[lT + 5] = lBot.z;
+
+        const rBot = evalInterfaceAt(k, NU, tJ, botCap, topCap);
+        const rTop = evalInterfaceAt(k + 1, NU, tJ, botCap, topCap);
+        const rT = (offRight + j * 2) * 3;
+        pos[rT]     = p.wHalf; pos[rT + 1] = rTop.y + yExplode; pos[rT + 2] = rTop.z;
+        pos[rT + 3] = p.wHalf; pos[rT + 4] = rBot.y + yExplode; pos[rT + 5] = rBot.z;
+      }
+
+      obj.geo.attributes.position.needsUpdate = true;
+      obj.geo.computeVertexNormals();
+    }
+
+    // --- Update True Profile Plane Frame & Glowing Traces ---
+    const planeW = p.wHalf * 2 + 1.0;
+    const planeH = 4.95;
+    const vMid = yMidRef * cosB + zCenter * sinB;
+    const pCenterY = vMid * cosB - w0 * sinB;
+    const pCenterZ = vMid * sinB + w0 * cosB;
+
+    profilePlaneMesh.position.set(0, pCenterY, pCenterZ);
+    profilePlaneMesh.scale.set(planeW, planeH, 1);
+    profilePlaneMesh.rotation.set(p.betaRad, 0, 0);
+
+    const hw = planeW * 0.5, hh = planeH * 0.5;
+    const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh], [-hw, -hh]];
+    for (let c = 0; c < 5; c++) {
+      const vv = vMid + corners[c][1];
+      profileBorderPts[c * 3]     = corners[c][0];
+      profileBorderPts[c * 3 + 1] = vv * cosB - w0 * sinB - 0.02 * sinB;
+      profileBorderPts[c * 3 + 2] = vv * sinB + w0 * cosB + 0.02 * cosB;
+    }
+    profileBorderGeo.attributes.position.needsUpdate = true;
+
+    const vMin = vMid - hh + 0.08, vMax = vMid + hh - 0.08;
+    for (let k = 0; k <= N_LAYERS; k++) {
+      const tr = profileTraces[k];
+      for (let i = 0; i <= PROFILE_SAMPLES; i++) {
+        const s = (i / PROFILE_SAMPLES) * 2 - 1;
+        const x = s * p.wHalf;
+        const vClamped = Math.max(vMin, Math.min(vMax, p.vBase0 + k * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s)));
+        tr.arr[i * 3]     = x;
+        tr.arr[i * 3 + 1] = vClamped * cosB - w0 * sinB - 0.025 * sinB;
+        tr.arr[i * 3 + 2] = vClamped * sinB + w0 * cosB + 0.025 * cosB;
+      }
+      tr.geo.attributes.position.needsUpdate = true;
+    }
+
+    for (let i = 0; i <= PROFILE_SAMPLES; i++) {
+      const s = (i / PROFILE_SAMPLES) * 2 - 1;
+      const x = s * p.wHalf;
+      const vB = Math.max(vMin, Math.min(vMax, p.vBase0 + coreIdx * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s)));
+      const vT = Math.max(vMin, Math.min(vMax, p.vBase0 + (coreIdx + 1) * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s)));
+      const i0 = i * 6;
+      coreRibbonVerts[i0]     = x;
+      coreRibbonVerts[i0 + 1] = vB * cosB - w0 * sinB - 0.03 * sinB;
+      coreRibbonVerts[i0 + 2] = vB * sinB + w0 * cosB + 0.03 * cosB;
+      coreRibbonVerts[i0 + 3] = x;
+      coreRibbonVerts[i0 + 4] = vT * cosB - w0 * sinB - 0.03 * sinB;
+      coreRibbonVerts[i0 + 5] = vT * sinB + w0 * cosB + 0.03 * cosB;
+    }
+    coreRibbonGeo.attributes.position.needsUpdate = true;
+
+    // --- Plunging Hinge Line + 90° Right-Angle Marker + Plunge Wedge ---
+    const vHingeLine = p.dir > 0
+      ? p.vBase0 + 2.0 * LAYER_THICK + p.A
+      : p.vBase0 + 3.2 * LAYER_THICK - p.A;
+    const wStart = -zHalf - 1.1;
+    const wEnd   =  zHalf + 1.5;
+    const hStart = new THREE.Vector3(0, vHingeLine * cosB - wStart * sinB, vHingeLine * sinB + wStart * cosB);
+    const hEnd   = new THREE.Vector3(0, vHingeLine * cosB - wEnd   * sinB, vHingeLine * sinB + wEnd   * cosB);
+
+    const hMid = hStart.clone().add(hEnd).multiplyScalar(0.5);
+    const hDir = hEnd.clone().sub(hStart);
+    hingeTubeMesh.position.copy(hMid);
+    hingeTubeMesh.scale.set(1, hDir.length(), 1);
+    hingeTubeMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hDir.clone().normalize());
+
+    const piercePt = new THREE.Vector3(0, vHingeLine * cosB - w0 * sinB, vHingeLine * sinB + w0 * cosB);
+    const sq = 0.55;
+    const hUnit = new THREE.Vector3(0, -sinB, cosB);
+    const vUnit = new THREE.Vector3(0, cosB, sinB);
+    const p1 = piercePt.clone().addScaledVector(hUnit, sq);
+    const p2 = p1.clone().addScaledVector(vUnit, sq);
+    const p3 = piercePt.clone().addScaledVector(vUnit, sq);
+    perpPts[0] = p1.x; perpPts[1] = p1.y; perpPts[2] = p1.z;
+    perpPts[3] = p2.x; perpPts[4] = p2.y; perpPts[5] = p2.z;
+    perpPts[6] = p3.x; perpPts[7] = p3.y; perpPts[8] = p3.z;
+    perpGeo.attributes.position.needsUpdate = true;
+
+    const wedgeOrigin = hStart.clone().lerp(hEnd, 0.74);
+    const wedgeR = 2.0;
+    horizRefPts[0] = wedgeOrigin.x; horizRefPts[1] = wedgeOrigin.y; horizRefPts[2] = wedgeOrigin.z;
+    horizRefPts[3] = wedgeOrigin.x; horizRefPts[4] = wedgeOrigin.y; horizRefPts[5] = wedgeOrigin.z + wedgeR + 0.45;
+    horizRefGeo.attributes.position.needsUpdate = true;
+
+    wedgeVerts[0] = wedgeOrigin.x; wedgeVerts[1] = wedgeOrigin.y; wedgeVerts[2] = wedgeOrigin.z;
+    for (let i = 0; i <= WEDGE_SEGS; i++) {
+      const a = (i / WEDGE_SEGS) * p.betaRad;
+      const idx = (i + 1) * 3;
+      wedgeVerts[idx]     = wedgeOrigin.x;
+      wedgeVerts[idx + 1] = wedgeOrigin.y - Math.sin(a) * wedgeR;
+      wedgeVerts[idx + 2] = wedgeOrigin.z + Math.cos(a) * wedgeR;
+    }
+    wedgeGeo.attributes.position.needsUpdate = true;
+    plungeWedge.visible = state.plungeDeg > 1 && state.viewMode !== 'studio';
+    horizRefLine.visible = state.plungeDeg > 1 && state.viewMode !== 'studio';
+
+    // Practical Vertical Borehole positioned on the intact back half of the block
+    const drillX = p.wHalf * 0.42;
+    const drillZ = Math.min(-0.6, getFrontZ(Y_TOP) - 1.4);
+    drillRod.position.set(drillX, (Y_TOP + Y_BASE) * 0.5 + 0.15, drillZ);
+    drillCollar.position.set(drillX, Y_TOP + 0.03, drillZ);
+    drillGroup.visible = state.viewMode !== 'studio' && (state.spotlight === 'vertical' || state.spotlight === 'all');
+
+    // Label Anchor Coordinates
+    geomCache.hingeFrontPt.copy(hEnd);
+    geomCache.profileCenter.set(p.wHalf * 0.68, pCenterY + 1.55, pCenterZ);
+    const coreMidV = p.vBase0 + (coreIdx + 0.5) * LAYER_THICK + p.dir * p.A;
+    const coreY = Math.max(Y_BASE + 0.4, Math.min(Y_TOP - 0.25, coreMidV * cosB - w0 * sinB));
+    const coreZ = coreMidV * sinB + w0 * cosB;
+    geomCache.coreLabelPt.set(0, coreY, Math.min(zHalf, coreZ));
+    geomCache.mapLabelPt.set(-p.wHalf * 0.44, Y_TOP + 0.22, -zHalf * 0.42);
+    geomCache.drillLabelPt.set(drillX, Y_TOP + 0.82, drillZ);
+  }
+
+  // --- Lightweight Per-Frame Emissive & Streamline Animation (Zero Geometry Rebuild!) ---
+  function updateLightAnimations(dt) {
+    const isStudio = state.viewMode === 'studio';
+    overlayGroup.visible = !isStudio;
+
+    const pulse = 0.5 + 0.5 * Math.sin(state.clockSec * 2.8);
+    const coreIdx = state.foldType === 'anticline' ? 0 : N_LAYERS - 1;
+    for (let k = 0; k < N_LAYERS; k++) {
+      const m = strataMeshes[k].mat;
+      if (k === coreIdx && !isStudio) {
+        m.emissive.setHex(0xf59e0b);
+        m.emissiveIntensity = state.spotlight === 'core' ? (0.24 + 0.12 * pulse) : (0.07 + 0.04 * pulse);
+      } else {
+        m.emissiveIntensity = 0;
+      }
+    }
+
+    if (isStudio) return;
+    const sp = state.spotlight;
+    profilePlaneMat.opacity = sp === 'profile' ? 0.22 : (state.profileSliceOn ? 0.05 : 0.13);
+    profileBorderMat.opacity = (sp === 'profile' || sp === 'all') ? 0.95 : 0.35;
+    coreRibbonMat.opacity = sp === 'core' ? (0.38 + 0.12 * pulse) : (state.profileSliceOn ? 0.14 : 0.24);
+    hingeTubeMat.opacity = (sp === 'hinge' || sp === 'all' || sp === 'profile') ? 0.92 : 0.35;
+    drillRodMat.opacity = sp === 'vertical' ? 1.0 : 0.65;
+
+    // Compression streamlines & flat chevrons
+    const wHalf = geomCache.wHalf;
+    const zHalf = BLOCK_L * 0.5;
+    const flowSpeed = (0.35 + (state.ampPct / 100) * 0.65) * (state.playing ? state.speeds[state.speedIdx] : 0.3);
+    for (let i = 0; i < N_STREAM; i++) {
+      const m = streamMeta[i];
+      m.phase = (m.phase + dt * flowSpeed * 0.6) % 1;
+      const dist = (1 - m.phase) * 2.0 + 0.35;
+      streamPos[i * 3]     = m.side * (wHalf + dist);
+      streamPos[i * 3 + 1] = m.yOff;
+      streamPos[i * 3 + 2] = m.zFrac * zHalf * 1.75;
+    }
+    streamGeo.attributes.position.needsUpdate = true;
+
+    for (const ch of chevrons) {
+      const ph = (state.clockSec * 0.8 + ch.idx * 0.33) % 1;
+      ch.mesh.position.set(ch.side * (wHalf + 0.55 + (1 - ph) * 1.5), 0.0, (ch.idx - 1) * 2.7);
+      ch.mesh.material.opacity = Math.sin(ph * Math.PI) * 0.7;
+    }
+  }
+
+  // --- Razor-Sharp Vector 2D Dual Diagram (True Profile + Analytical Map Outcrop!) ---
+  function draw2DDiagram() {
+    const W = p2dCanvas.width, H = p2dCanvas.height;
+    const ctx = p2dCtx;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#09101f';
+    ctx.fillRect(0, 0, W, H);
+
+    const midX = Math.floor(W * 0.5);
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(midX, 8); ctx.lineTo(midX, H - 8); ctx.stroke();
+
+    const p = getFoldParams();
+    const coreIdx = p.dir > 0 ? 0 : N_LAYERS - 1;
+
+    // LEFT: TRUE FOLD PROFILE (⊥ Hinge)
+    const lx0 = 12, lw = midX - 24, ly0 = 14, lh = H - 36;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(lx0, ly0, lw, lh); ctx.clip();
+
+    const vMin = -3.0, vMax = 3.2;
+    const mapX = (s) => lx0 + (s * 0.5 + 0.5) * lw;
+    const mapY = (v) => ly0 + (1 - (v - vMin) / (vMax - vMin)) * lh;
+
+    for (let k = 0; k < N_LAYERS; k++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const s = (i / 40) * 2 - 1;
+        const vTop = p.vBase0 + (k + 1) * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s);
+        if (i === 0) ctx.moveTo(mapX(s), mapY(vTop)); else ctx.lineTo(mapX(s), mapY(vTop));
+      }
+      for (let i = 40; i >= 0; i--) {
+        const s = (i / 40) * 2 - 1;
+        const vBot = p.vBase0 + k * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s);
+        ctx.lineTo(mapX(s), mapY(vBot));
+      }
+      ctx.closePath();
+      ctx.fillStyle = STRATA[k].hex;
+      ctx.fill();
+      ctx.strokeStyle = (k === coreIdx) ? '#f59e0b' : 'rgba(11,17,32,0.55)';
+      ctx.lineWidth = (k === coreIdx) ? 2.4 : 1;
+      ctx.stroke();
+    }
+
+    const coreV = p.vBase0 + (coreIdx + 0.5) * LAYER_THICK + p.dir * p.A * 0.85;
+    const cy = Math.max(ly0 + 18, Math.min(ly0 + lh - 14, mapY(coreV)));
+    ctx.fillStyle = 'rgba(15,23,42,0.88)';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(lx0 + lw * 0.5 - 32, cy - 11, 64, 22, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = '700 12px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CORE', lx0 + lw * 0.5, cy + 0.5);
+    ctx.restore();
+
+    const maxSlope = Math.PI * p.A / p.wHalf;
+    const interlimbDeg = Math.max(12, Math.round(180 - 2 * (Math.atan(maxSlope) * 180 / Math.PI)));
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`True Interlimb: ${interlimbDeg}°`, lx0 + lw * 0.5, H - 7);
+
+    // RIGHT: ANALYTICAL SMOOTH VECTOR MAP VIEW (10× faster & crisp!)
+    const rx0 = midX + 12, rw = W - midX - 24, ry0 = 14, rh = H - 36;
+    const zHalf = BLOCK_L * 0.5;
+    const sinB = Math.sin(p.betaRad);
+    const cosB = Math.cos(p.betaRad);
+    const mapMX = (s) => rx0 + (s * 0.5 + 0.5) * rw;
+    const mapMZ = (z) => ry0 + ((z + zHalf) / BLOCK_L) * rh;
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rx0, ry0, rw, rh); ctx.clip();
+
+    // Base fill: youngest layer if anticline plunging/horizontal or oldest if syncline
+    ctx.fillStyle = STRATA[N_LAYERS - 1].hex;
+    ctx.fillRect(rx0, ry0, rw, rh);
+
+    if (sinB < 0.015) {
+      // Horizontal fold (β ≈ 0°): parallel outcrop bands along Z!
+      for (let i = 0; i < 48; i++) {
+        const s = ((i + 0.5) / 48) * 2 - 1;
+        const vAtTop = Y_TOP * cosB;
+        let hit = N_LAYERS - 1;
+        for (let k = 0; k < N_LAYERS; k++) {
+          const vB = p.vBase0 + k * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s);
+          const vT = vB + LAYER_THICK;
+          if (vAtTop >= vB && vAtTop <= vT) { hit = k; break; }
+          if (k === 0 && vAtTop < vB) { hit = 0; break; }
+        }
+        ctx.fillStyle = STRATA[hit].hex;
+        ctx.fillRect(rx0 + (i / 48) * rw, ry0, rw / 48 + 0.8, rh);
+      }
+    } else {
+      // Plunging fold: exact analytical outcrop contact curves z_k(s) = (v_k(s) - Y_TOP*cosB)/sinB
+      // Draw from youngest down to oldest (each older layer lies inside/behind z < z_{k+1})
+      for (let k = N_LAYERS - 1; k >= 0; k--) {
+        ctx.beginPath();
+        ctx.moveTo(rx0, ry0 - 4);
+        for (let i = 0; i <= 48; i++) {
+          const s = (i / 48) * 2 - 1;
+          const vTop = p.vBase0 + (k + 1) * LAYER_THICK + p.dir * p.A * Math.cos(Math.PI * s);
+          const z = (vTop - Y_TOP * cosB) / sinB;
+          ctx.lineTo(mapMX(s), Math.max(ry0 - 4, Math.min(ry0 + rh + 4, mapMZ(z))));
+        }
+        ctx.lineTo(rx0 + rw, ry0 - 4);
+        ctx.closePath();
+        ctx.fillStyle = STRATA[k].hex;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(11,17,32,0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    // Dim the sliced-off front area when Profile Slice is ON!
+    const sliceZTop = Math.max(-zHalf + 1.0, Math.min(zHalf, ((state.sliceFrac * zHalf * 0.56) * cosB + (Y_TOP - (Y_BASE + Y_TOP) * 0.5) * sinB) / cosB));
+    const sliceY = Math.max(ry0, Math.min(ry0 + rh, mapMZ(sliceZTop)));
+    if (state.profileSliceOn) {
+      ctx.fillStyle = 'rgba(9, 16, 31, 0.62)';
+      ctx.fillRect(rx0, sliceY, rw, ry0 + rh - sliceY);
+    }
+
+    // Cyan Profile Slice trace
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(rx0, sliceY); ctx.lineTo(rx0 + rw, sliceY); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Hinge Plunge Arrow
+    const mx = rx0 + rw * 0.5;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx, ry0 + 12); ctx.lineTo(mx, ry0 + rh - 12); ctx.stroke();
+    if (state.plungeDeg > 0.5) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(mx, ry0 + rh - 6);
+      ctx.lineTo(mx - 6, ry0 + rh - 18);
+      ctx.lineTo(mx + 6, ry0 + rh - 18);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx0, ry0, rw, rh);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    const noseText = state.plungeDeg < 1
+      ? 'Parallel Bands (β=0°)'
+      : (p.dir > 0 ? 'V-Closure → Plunge' : 'V-Closure ← Plunge');
+    ctx.fillText(noseText, rx0 + rw * 0.5, H - 7);
+  }
+
+  // --- Silky Inertial Damped Camera Orbit ---
+  const camState = {
+    theta: 0.56, phi: 1.05, radius: 17.2,
+    goalTheta: 0.56, goalPhi: 1.05, goalRadius: 17.2,
+    velTheta: 0, velPhi: 0,
+    target: new THREE.Vector3(0, -0.2, -0.4),
+    animatingCam: false
+  };
+
+  function getBaseRadius() {
+    const aspect = Math.max(0.35, root.clientWidth / Math.max(1, root.clientHeight));
+    return aspect < 1.1 ? (18.4 / Math.pow(aspect, 0.55)) : 16.6;
+  }
+
+  function setCameraGoal(theta, phi, radiusMult) {
+    camState.goalTheta = theta;
+    camState.goalPhi = phi;
+    camState.goalRadius = getBaseRadius() * (radiusMult || 1.0);
+    camState.velTheta = 0; camState.velPhi = 0;
+    camState.animatingCam = true;
+  }
+
+  function applyCamera() {
+    const r = camState.radius;
+    const sinP = Math.sin(camState.phi);
+    camera.position.set(
+      camState.target.x + r * sinP * Math.sin(camState.theta),
+      camState.target.y + r * Math.cos(camState.phi),
+      camState.target.z + r * sinP * Math.cos(camState.theta)
+    );
+    camera.lookAt(camState.target);
+  }
+
+  const pointers = new Map();
+  let lastPinchDist = 0;
+
+  function markInteracted() {
+    if (!state.interacted) {
+      state.interacted = true;
+      document.getElementById('interact-hint').classList.add('hidden');
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    camState.animatingCam = false;
+    camState.velTheta = 0; camState.velPhi = 0;
+    markInteracted();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1) {
+      const dT = -dx * 0.0068, dP = -dy * 0.0060;
+      camState.theta += dT;
+      camState.phi = Math.max(0.14, Math.min(Math.PI * 0.48, camState.phi + dP));
+      camState.velTheta = dT * 0.85;
+      camState.velPhi = dP * 0.85;
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist > 0) {
+        camState.radius = Math.max(9, Math.min(34, camState.radius * (lastPinchDist / dist)));
+      }
+      lastPinchDist = dist;
+    }
+  });
+
+  function releasePointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) lastPinchDist = 0;
+  }
+  canvas.addEventListener('pointerup', releasePointer);
+  canvas.addEventListener('pointercancel', releasePointer);
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camState.animatingCam = false;
+    camState.radius = Math.max(9, Math.min(34, camState.radius + e.deltaY * 0.011));
+    markInteracted();
+  }, { passive: false });
+
+  // --- Floating 3D Labels ---
+  const LABELS = [
+    { id: 'core',    text: 'Fold Core (Oldest)', amber: true,  spot: 'core' },
+    { id: 'profile', text: 'True Profile Face (⊥ Hinge)', amber: false, spot: 'profile' },
+    { id: 'hinge',   text: 'Plunging Hinge Line', amber: false, spot: 'hinge' },
+    { id: 'map',     text: 'Map Outcrop Surface', amber: false, spot: 'map' },
+    { id: 'drill',   text: 'Vertical Borehole (tᵥ)', amber: true,  spot: 'vertical' }
+  ];
+  const labelEls = {};
+  LABELS.forEach((l) => {
+    const el = document.createElement('div');
+    el.className = 'geo-label' + (l.amber ? ' amber' : '');
+    el.innerHTML = `<span class="dot"></span><span class="txt">${l.text}</span>`;
+    labelLayer.appendChild(el);
+    labelEls[l.id] = el;
+  });
+
+  const projVec = new THREE.Vector3();
+  function updateLabels() {
+    const show = state.labelsOn && !state.uiHidden && state.viewMode !== 'studio';
+    labelLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+
+    const cw = root.clientWidth, ch = root.clientHeight;
+    const isAnti = state.foldType === 'anticline';
+    labelEls.core.querySelector('.txt').textContent = isAnti ? 'Fold Core (Oldest)' : 'Fold Core (Youngest)';
+    labelEls.profile.querySelector('.txt').textContent = state.profileSliceOn
+      ? 'True Profile Cut (⊥ Hinge)'
+      : 'True Profile Plane (⊥ Hinge)';
+
+    const coords = {
+      core: geomCache.coreLabelPt,
+      profile: geomCache.profileCenter,
+      hinge: geomCache.hingeFrontPt,
+      map: geomCache.mapLabelPt,
+      drill: geomCache.drillLabelPt
+    };
+
+    LABELS.forEach((l) => {
+      const el = labelEls[l.id];
+      if (l.id === 'drill' && !drillGroup.visible) { el.style.opacity = '0'; return; }
+      projVec.copy(coords[l.id]).project(camera);
+      if (projVec.z > 1) { el.style.opacity = '0'; return; }
+      el.style.left = `${(projVec.x * 0.5 + 0.5) * cw}px`;
+      el.style.top  = `${(-projVec.y * 0.5 + 0.5) * ch}px`;
+      const isHi = state.spotlight === l.spot;
+      el.classList.toggle('highlight', isHi);
+      el.style.opacity = (state.spotlight === 'all' || isHi) ? '1' : '0.32';
+    });
+  }
+
+  // --- UI Telemetry & Practical Field Readouts ---
+  const SPOT_COPY = {
+    all: (anti) => ({
+      tag: `${anti ? 'Anticline' : 'Syncline'} • Core & Profile`,
+      desc: `The <strong>Fold Core</strong> holds the <strong>${anti ? 'oldest' : 'youngest'}</strong> strata (${anti ? 'classic oil/gas trap' : 'groundwater basin'}). The tilted <strong>Profile Slice</strong> cuts the rock at 90° to the hinge to reveal true undistorted geometry.`
+    }),
+    core: (anti) => ({
+      tag: `Fold Core • ${anti ? 'Oldest Rock Inside' : 'Youngest Rock Inside'}`,
+      desc: `The <strong>Fold Core</strong> is the inner concave zone under compression. In this upright ${anti ? 'anticline, Deep Bedrock (oldest)' : 'syncline, Upper Sandstone (youngest)'} occupies the core.`
+    }),
+    profile: () => ({
+      tag: 'True Fold Profile • 90° to Hinge',
+      desc: `A <strong>Fold Profile</strong> is the true cross-sectional shape measured strictly perpendicular to the hinge line (dip = <strong>90° − β</strong>), eliminating apparent thickness distortion.`
+    }),
+    hinge: () => ({
+      tag: 'Plunging Hinge Line • Axis (β)',
+      desc: `The <strong>Hinge Line</strong> traces maximum curvature along the fold. As plunge <strong>β</strong> changes, the True Profile Cut automatically tilts to stay perpendicular to the hinge.`
+    }),
+    map: (anti) => ({
+      tag: 'Map Outcrop • Plunging V-Pattern',
+      desc: `Horizontal erosion of a plunging fold creates V-shaped map bands. In this ${anti ? 'anticline, the nose points IN the plunge direction' : 'syncline, the nose points OPPOSITE the plunge direction'}, exposing the core.`
+    }),
+    vertical: () => ({
+      tag: 'Practical Field Check • Vertical Borehole',
+      desc: `Drilling straight down through a plunging fold exaggerates bed thickness by <strong>1 / cos(β)</strong>. Compare the vertical borehole reading (<strong>tᵥ</strong>) with the true <strong>100 m</strong> bed on the Profile Cut.`
+    })
+  };
+
+  function updateHUD() {
+    const anti = state.foldType === 'anticline';
+    const coreIdx = anti ? 0 : N_LAYERS - 1;
+    const copy = SPOT_COPY[state.spotlight](anti);
+
+    document.getElementById('study-tag').textContent = copy.tag;
+    document.getElementById('study-desc').innerHTML = copy.desc;
+    document.getElementById('study-card').classList.toggle('amber-accent', state.spotlight === 'core' || state.spotlight === 'vertical');
+
+    document.getElementById('val-core').textContent = anti ? 'Oldest' : 'Youngest';
+    document.getElementById('sub-core').textContent = STRATA[coreIdx].name;
+
+    const bDeg = Math.round(state.targetPlunge);
+    const bRad = state.targetPlunge * Math.PI / 180;
+    document.getElementById('val-pdip').textContent = `${90 - bDeg}°`;
+    document.getElementById('sub-pdip').textContent = `⊥ Hinge (β=${bDeg}°)`;
+
+    const stretch = 1 / Math.cos(bRad);
+    document.getElementById('val-dist').textContent = `${stretch.toFixed(2)}×`;
+    document.getElementById('sub-dist').textContent = bDeg < 1 ? 'Exact Profile' : '1 / cos(β)';
+
+    // Practical Field Thickness Comparison (for a 100 m true bed)
+    const trueM = 100;
+    const vertM = Math.round(trueM * stretch);
+    const mapM = bDeg < 2 ? '∞' : `${Math.round(trueM / Math.sin(bRad))} m`;
+    document.getElementById('fld-true').textContent = `${trueM} m`;
+    document.getElementById('fld-vert').textContent = `${vertM} m`;
+    document.getElementById('fld-map').textContent = mapM;
+
+    const strip = document.getElementById('strata-strip');
+    strip.innerHTML = STRATA.map((s, idx) => `
+      <span class="strata-chip ${idx === coreIdx ? 'is-core' : ''}">
+        <span class="swatch" style="background:${s.hex}"></span>
+        ${s.name}${idx === coreIdx ? ' (Core)' : ''}
+      </span>
+    `).join('');
+
+    document.getElementById('lbl-amp').textContent = `${Math.round(state.targetAmpPct)}%`;
+    document.getElementById('lbl-plunge').textContent = `${bDeg}°`;
+    document.getElementById('lbl-slice').textContent = `${(state.targetSlice * 3.2).toFixed(1)} m`;
+    document.getElementById('tl-age').textContent = `${(state.targetAmpPct * 0.05).toFixed(1)} Myr`;
+    document.getElementById('tl-scrub').value = state.targetAmpPct;
+    document.getElementById('sl-amp').value = state.targetAmpPct;
+  }
+
+  // --- Wire Up Interactive Controls ---
+  document.querySelectorAll('[data-fold]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.foldType = btn.dataset.fold;
+      document.querySelectorAll('[data-fold]').forEach((b) => b.classList.toggle('active', b === btn));
+      state.lastGeomKey = '';
+      updateHUD();
+    });
+  });
+
+  function setProfileSlice(on) {
+    state.profileSliceOn = on;
+    document.getElementById('btn-profile-cut').classList.toggle('active', on);
+    document.getElementById('btn-full-block').classList.toggle('active', !on);
+    state.last2DKey = '';
+  }
+  document.getElementById('btn-profile-cut').addEventListener('click', () => setProfileSlice(true));
+  document.getElementById('btn-full-block').addEventListener('click', () => setProfileSlice(false));
+
+  document.querySelectorAll('[data-spot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.spotlight = btn.dataset.spot;
+      document.querySelectorAll('[data-spot]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (state.spotlight === 'vertical') setProfileSlice(false);
+      else if (state.spotlight === 'profile') setProfileSlice(true);
+      updateHUD();
+    });
+  });
+
+  const PRESETS = {
+    horizontal: { amp: 60, plunge: 0,  slice: 0 },
+    plunging:   { amp: 68, plunge: 28, slice: 0 },
+    steep:      { amp: 90, plunge: 44, slice: 0.15 }
+  };
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pr = PRESETS[btn.dataset.preset];
+      state.targetAmpPct = pr.amp;
+      state.targetPlunge = pr.plunge;
+      state.targetSlice = pr.slice;
+      state.animPhase = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * ((pr.amp - 22) / 74))));
+      document.getElementById('sl-plunge').value = pr.plunge;
+      document.getElementById('sl-slice').value = Math.round(pr.slice * 100);
+      document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+      updateHUD();
+    });
+  });
+
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.viewMode = btn.dataset.view;
+      document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b === btn));
+      updateHUD();
+    });
+  });
+
+  document.getElementById('sl-amp').addEventListener('input', (e) => {
+    state.targetAmpPct = parseFloat(e.target.value);
+    state.playing = false;
+    syncPlayBtn();
+    updateHUD();
+  });
+  document.getElementById('sl-plunge').addEventListener('input', (e) => {
+    state.targetPlunge = parseFloat(e.target.value);
+    updateHUD();
+  });
+  document.getElementById('sl-slice').addEventListener('input', (e) => {
+    state.targetSlice = parseFloat(e.target.value) / 100;
+    updateHUD();
+  });
+  document.getElementById('tl-scrub').addEventListener('input', (e) => {
+    state.targetAmpPct = Math.max(15, parseFloat(e.target.value));
+    state.playing = false;
+    syncPlayBtn();
+    updateHUD();
+  });
+
+  // Camera Shortcuts
+  document.getElementById('cam-oblique').addEventListener('click', () => setCameraGoal(0.56, 1.05, 1.0));
+  document.getElementById('cam-plunge').addEventListener('click', () => {
+    const betaRad = state.plungeDeg * Math.PI / 180;
+    // Look straight down the plunging hinge axis (Mackin's Down-Plunge Projection)
+    setCameraGoal(0.0, Math.min(Math.PI * 0.49, Math.PI * 0.5 + betaRad * 0.0), 1.0);
+    // Actually looking straight into the tilted Profile Face from +Z (front-down-plunge normal):
+    // Profile face normal is (0, -sinB, cosB), so camera at +Z slightly below horizontal or -Z above horizontal!
+    // From -Z above horizontal (theta = PI, phi = PI/2 - beta) looks straight DOWN the plunge;
+    // From +Z looking at the sliced Profile Face (theta = 0, phi = PI/2 + beta is below floor),
+    // so from up-plunge (-Z) looking down-plunge is the true geological Down-Plunge view!
+    setCameraGoal(Math.PI, Math.max(0.22, Math.PI * 0.5 - betaRad), 0.96);
+  });
+  document.getElementById('cam-top').addEventListener('click', () => setCameraGoal(0.01, 0.16, 1.04));
+  document.getElementById('btn-reset-view').addEventListener('click', () => setCameraGoal(0.56, 1.05, 1.0));
+
+  function syncLabelsBtn() {
+    const b = document.getElementById('btn-labels');
+    b.textContent = state.labelsOn ? 'Labels: ON' : 'Labels: OFF';
+    b.classList.toggle('active', state.labelsOn);
+    document.getElementById('mob-lbl-btn').classList.toggle('active', state.labelsOn);
+  }
+  document.getElementById('btn-labels').addEventListener('click', () => { state.labelsOn = !state.labelsOn; syncLabelsBtn(); });
+  document.getElementById('mob-lbl-btn').addEventListener('click', () => { state.labelsOn = !state.labelsOn; syncLabelsBtn(); });
+  syncLabelsBtn();
+
+  function syncPlayBtn() {
+    document.getElementById('btn-play').textContent = state.playing ? 'Pause' : 'Play';
+  }
+  document.getElementById('btn-play').addEventListener('click', () => {
+    state.playing = !state.playing;
+    if (state.playing) {
+      const norm = Math.max(0, Math.min(1, (state.targetAmpPct - 22) / 74));
+      state.animPhase = Math.acos(1 - 2 * norm);
+    }
+    syncPlayBtn();
+  });
+  document.getElementById('btn-loop').addEventListener('click', (e) => {
+    state.loop = !state.loop;
+    e.currentTarget.classList.toggle('active', state.loop);
+  });
+  document.getElementById('btn-speed').addEventListener('click', (e) => {
+    state.speedIdx = (state.speedIdx + 1) % state.speeds.length;
+    e.currentTarget.textContent = `${state.speeds[state.speedIdx]}x`;
+  });
+  document.getElementById('btn-orbit').addEventListener('click', (e) => {
+    state.autoOrbit = !state.autoOrbit;
+    e.currentTarget.classList.toggle('active', state.autoOrbit);
+  });
+  document.getElementById('btn-reset-tl').addEventListener('click', () => {
+    state.targetAmpPct = 68; state.targetPlunge = 28; state.targetSlice = 0;
+    state.animPhase = Math.acos(1 - 2 * ((68 - 22) / 74));
+    state.playing = true;
+    setProfileSlice(true);
+    document.getElementById('sl-plunge').value = 28;
+    document.getElementById('sl-slice').value = 0;
+    syncPlayBtn();
+    updateHUD();
+  });
+
+  document.getElementById('btn-col-info').addEventListener('click', (e) => {
+    const p = document.getElementById('info-panel');
+    p.classList.toggle('collapsed');
+    e.currentTarget.textContent = p.classList.contains('collapsed') ? '+' : '−';
+  });
+  document.getElementById('btn-col-ctrl').addEventListener('click', (e) => {
+    const p = document.getElementById('ctrl-panel');
+    p.classList.toggle('collapsed');
+    e.currentTarget.textContent = p.classList.contains('collapsed') ? '+' : '−';
+  });
+
+  function toggleHideUI() {
+    state.uiHidden = !state.uiHidden;
+    root.classList.toggle('ui-hidden', state.uiHidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', toggleHideUI);
+  document.getElementById('mob-hide-btn').addEventListener('click', toggleHideUI);
+  document.getElementById('show-ui-btn').addEventListener('click', toggleHideUI);
+
+  const guideModal = document.getElementById('guide-modal');
+  function openGuide() { guideModal.classList.add('open'); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('mob-guide-btn').addEventListener('click', openGuide);
+  document.getElementById('guide-close').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-play').click(); }
+    else if (e.key === 'h' || e.key === 'H') toggleHideUI();
+    else if (e.key === 'Escape') closeGuide();
+  });
+
+  // Desktop Draggable Panels
+  document.querySelectorAll('[data-drag]').forEach((hdr) => {
+    const panel = document.getElementById(hdr.dataset.drag);
+    let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    hdr.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true; sx = e.clientX; sy = e.clientY;
+      const rect = panel.getBoundingClientRect();
+      const parentRect = root.getBoundingClientRect();
+      ox = rect.left - parentRect.left; oy = rect.top - parentRect.top;
+      panel.style.right = 'auto'; panel.style.left = `${ox}px`; panel.style.top = `${oy}px`;
+      hdr.setPointerCapture(e.pointerId);
+    });
+    hdr.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = `${Math.max(8, Math.min(root.clientWidth - panel.offsetWidth - 8, ox + (e.clientX - sx)))}px`;
+      panel.style.top  = `${Math.max(8, Math.min(root.clientHeight - 48, oy + (e.clientY - sy)))}px`;
+    });
+    hdr.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  // Mobile Bottom Sheet Mounting
+  const mobileSheet = document.getElementById('mobile-sheet');
+  const mobileSheetBody = document.getElementById('mobile-sheet-body');
+  const mobileSheetTitle = document.getElementById('mobile-sheet-title');
+  const infoPanel = document.getElementById('info-panel');
+  const ctrlPanel = document.getElementById('ctrl-panel');
+  const infoContent = document.getElementById('info-content');
+  const ctrlContent = document.getElementById('ctrl-content');
+  let activeSheet = null;
+
+  function closeMobileSheet() {
+    if (activeSheet === 'info') infoPanel.appendChild(infoContent);
+    if (activeSheet === 'ctrl') ctrlPanel.appendChild(ctrlContent);
+    activeSheet = null;
+    mobileSheet.classList.remove('open');
+    document.getElementById('mob-info-btn').classList.remove('active');
+    document.getElementById('mob-ctrl-btn').classList.remove('active');
+  }
+  function openMobileSheet(which) {
+    if (activeSheet === which) { closeMobileSheet(); return; }
+    closeMobileSheet();
+    activeSheet = which;
+    if (which === 'info') {
+      mobileSheetTitle.textContent = 'Fold Core & Profile — Info';
+      mobileSheetBody.appendChild(infoContent);
+      document.getElementById('mob-info-btn').classList.add('active');
+    } else {
+      mobileSheetTitle.textContent = 'Lab Controls';
+      mobileSheetBody.appendChild(ctrlContent);
+      document.getElementById('mob-ctrl-btn').classList.add('active');
+    }
+    mobileSheet.classList.add('open');
+  }
+  document.getElementById('mob-info-btn').addEventListener('click', () => openMobileSheet('info'));
+  document.getElementById('mob-ctrl-btn').addEventListener('click', () => openMobileSheet('ctrl'));
+  document.getElementById('mobile-sheet-close').addEventListener('click', closeMobileSheet);
+
+  // --- ResizeObserver ---
+  function handleResize() {
+    const w = Math.max(1, root.clientWidth), h = Math.max(1, root.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (w > 768 && h > 540 && activeSheet) closeMobileSheet();
+    if (!state.interacted) {
+      camState.radius = getBaseRadius();
+      camState.goalRadius = camState.radius;
+    }
+  }
+  new ResizeObserver(handleResize).observe(root);
+  handleResize();
+
+  // --- Silky 60fps Main Animation Loop (Cosine-Eased + Dirty-Flagged) ---
+  let lastTs = performance.now();
+  let domSyncAcc = 0;
+
+  function animate(ts) {
+    requestAnimationFrame(animate);
+    if (document.hidden) { lastTs = ts; return; }
+
+    const dt = Math.min(0.04, (ts - lastTs) / 1000);
+    lastTs = ts;
+    state.clockSec += dt;
+    domSyncAcc += dt;
+
+    // Smooth sinusoidal ease-in/ease-out breathing cycle (ZERO jerky bounce!)
+    if (state.playing) {
+      state.animPhase += dt * state.speeds[state.speedIdx] * 0.55;
+      if (!state.loop && state.animPhase >= Math.PI) {
+        state.animPhase = Math.PI;
+        state.playing = false;
+        syncPlayBtn();
+      }
+      state.targetAmpPct = 22 + 74 * (0.5 - 0.5 * Math.cos(state.animPhase));
+      // Throttle DOM slider text updates to ~15Hz for zero layout thrash
+      if (domSyncAcc > 0.065) {
+        domSyncAcc = 0;
+        document.getElementById('sl-amp').value = state.targetAmpPct;
+        document.getElementById('tl-scrub').value = state.targetAmpPct;
+        document.getElementById('lbl-amp').textContent = `${Math.round(state.targetAmpPct)}%`;
+        document.getElementById('tl-age').textContent = `${(state.ampPct * 0.05).toFixed(1)} Myr`;
+      }
+    }
+
+    // Damped parameter smoothing
+    const damp = 1 - Math.exp(-dt * 10);
+    state.ampPct     += (state.targetAmpPct - state.ampPct) * damp;
+    state.plungeDeg  += (state.targetPlunge - state.plungeDeg) * damp;
+    state.sliceFrac  += (state.targetSlice - state.sliceFrac) * damp;
+    state.explodeAmt += ((state.viewMode === 'exploded' ? 1 : 0) - state.explodeAmt) * damp;
+    state.sliceBlend += ((state.profileSliceOn ? 1 : 0) - state.sliceBlend) * damp;
+
+    // Inertial camera glide & smooth preset fly-to
+    if (state.autoOrbit && !pointers.size) camState.theta += dt * 0.26;
+    if (!pointers.size && !camState.animatingCam) {
+      if (Math.abs(camState.velTheta) > 1e-4 || Math.abs(camState.velPhi) > 1e-4) {
+        camState.theta += camState.velTheta;
+        camState.phi = Math.max(0.14, Math.min(Math.PI * 0.48, camState.phi + camState.velPhi));
+        const fric = Math.exp(-dt * 7.5);
+        camState.velTheta *= fric;
+        camState.velPhi *= fric;
+      }
+    }
+    if (camState.animatingCam) {
+      camState.theta  += (camState.goalTheta  - camState.theta)  * damp;
+      camState.phi    += (camState.goalPhi    - camState.phi)    * damp;
+      camState.radius += (camState.goalRadius - camState.radius) * damp;
+      if (
+        Math.abs(camState.goalTheta - camState.theta) < 0.003 &&
+        Math.abs(camState.goalPhi - camState.phi) < 0.003 &&
+        Math.abs(camState.goalRadius - camState.radius) < 0.02
+      ) camState.animatingCam = false;
+    }
+
+    // Dirty-check 3D geometry rebuild (skips 100% of vertex work when steady!)
+    const gKey = `${state.foldType}|${state.ampPct.toFixed(2)}|${state.plungeDeg.toFixed(2)}|${state.sliceFrac.toFixed(3)}|${state.explodeAmt.toFixed(3)}|${state.sliceBlend.toFixed(3)}|${state.spotlight}|${state.viewMode}`;
+    if (gKey !== state.lastGeomKey) {
+      state.lastGeomKey = gKey;
+      updateGeometry();
+    }
+
+    // Dirty-check 2D canvas redraw
+    const dKey = `${state.foldType}|${state.ampPct.toFixed(1)}|${state.plungeDeg.toFixed(1)}|${state.sliceFrac.toFixed(2)}|${state.profileSliceOn}`;
+    if (dKey !== state.last2DKey) {
+      state.last2DKey = dKey;
+      draw2DDiagram();
+    }
+
+    updateLightAnimations(dt);
+    applyCamera();
+    updateLabels();
+    renderer.render(scene, camera);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) lastTs = performance.now();
+  });
+
+  updateHUD();
+  updateGeometry();
+  draw2DDiagram();
+  applyCamera();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
