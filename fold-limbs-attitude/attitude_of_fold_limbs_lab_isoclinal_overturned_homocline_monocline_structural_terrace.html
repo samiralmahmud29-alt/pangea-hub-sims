@@ -1,0 +1,2154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Attitude of Fold Limbs Lab — Isoclinal, Overturned, Homocline, Monocline &amp; Structural Terrace</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-ui);
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* Floating 3D Labels Layer */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    transition: opacity 0.16s ease;
+  }
+  .geo-label .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0;
+  }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  /* Subtle Orbit Hint */
+  #orbit-hint {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    pointer-events: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  /* Restore UI Floating Pill */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  /* Desktop Glassmorphism Panels */
+  .hud-panel {
+    position: absolute;
+    top: 14px;
+    z-index: 15;
+    width: 322px;
+    max-height: calc(100% - 86px);
+    display: flex;
+    flex-direction: column;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    display: block; font-size: 10.5px; font-weight: 600;
+    color: var(--cyan); margin-top: 1px;
+  }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    line-height: 1.2;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); border-color: rgba(148, 163, 184, 0.45); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body {
+    padding: 11px 12px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text {
+    margin: 0 0 10px;
+    font-size: 11.5px;
+    line-height: 1.44;
+    color: var(--text-dim);
+  }
+
+  /* 3 Live Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px;
+    padding: 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted);
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13px; font-weight: 700; color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9px; color: var(--text-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Live Study Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+  }
+  .study-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-bottom: 4px;
+  }
+  .study-name { font-size: 13.5px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap;
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts {
+    display: grid; grid-template-columns: 1fr; gap: 3px;
+    font-size: 10.5px; color: var(--text-muted);
+    padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+
+  .compare-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .compare-btn {
+    border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12);
+    color: var(--cyan); font-size: 10.5px; font-weight: 600; border-radius: 7px;
+    padding: 4px 9px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .compare-btn:hover { background: rgba(56, 189, 248, 0.24); border-color: rgba(56, 189, 248, 0.65); }
+
+  /* Live 2D Cross-Section Profile */
+  .profile-wrap {
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 8px;
+    margin-bottom: 10px;
+  }
+  .profile-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;
+  }
+  .profile-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .profile-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #profile-canvas {
+    display: block; width: 100%; height: 104px; border-radius: 7px;
+  }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px;
+  }
+
+  .type-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .type-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim);
+    border-radius: 8px;
+    padding: 7px 8px;
+    font-size: 10.8px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .type-btn.wide { grid-column: span 2; }
+  .type-btn span.sub { font-size: 9px; font-weight: 500; color: var(--text-muted); }
+  .type-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .type-btn.active {
+    background: rgba(56, 189, 248, 0.20);
+    border-color: rgba(56, 189, 248, 0.62);
+    color: #e0f2fe;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+  .type-btn.active span.sub { color: var(--cyan); }
+  .type-btn.amber.active {
+    background: rgba(245, 158, 11, 0.20);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fef3c7;
+  }
+  .type-btn.amber.active span.sub { color: var(--amber); }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--text-dim);
+    font-size: 10.5px; font-weight: 600; padding: 5px 4px;
+    border-radius: 6px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+    border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer;
+  }
+  input[type="range"].amber-sl::-webkit-slider-thumb {
+    background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+  }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9.8px; color: var(--text-dim);
+    background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px; padding: 2px 6px;
+  }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  /* Mobile / Small Embed Responsive Chrome */
+  #mobile-topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20;
+    display: none; align-items: center; justify-content: space-between; padding: 0 8px;
+    background: var(--glass-strong); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78);
+    color: var(--text-dim); border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  #mobile-drawer {
+    position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%;
+    z-index: 22; display: none; flex-direction: column;
+    background: var(--glass-strong); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-bright); border-radius: var(--radius);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 14px;
+    background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px);
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: min(740px, 100%); max-height: 88%; display: flex; flex-direction: column;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright);
+    border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden;
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box {
+    background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 9px; padding: 9px 11px; margin-bottom: 10px;
+  }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    text-align: left; border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.65); color: var(--text-dim);
+    border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; padding: 8px 10px; border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO, TELEMETRY & LIVE 2D PROFILE -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">FOLD LIMB ATTITUDE LAB</div>
+          <span class="panel-subtitle">5 Limb-Dip &amp; Flexure Geometries</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Reference Table &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">Classifies folds and flexures by the <strong>dip angle, dip direction, and way-up status</strong> of their limbs—from parallel Isoclinal and inverted Overturned folds to Homoclines, Monoclines, and Structural Terraces.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <span class="metric-label" id="lbl-m1">Limb 1 Dip</span>
+          <span id="val-m1" class="metric-value">70°</span>
+          <span id="sub-m1" class="metric-sub">Parallel Limb</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label" id="lbl-m2">Limb 2 Dip</span>
+          <span id="val-m2" class="metric-value">70°</span>
+          <span id="sub-m2" class="metric-sub">Same Direction</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Attitude</span>
+          <span id="val-m3" class="metric-value">0° Δ</span>
+          <span id="sub-m3" class="metric-sub">Strictly Parallel</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">Isoclinal Fold</span>
+          <span id="study-badge" class="badge-pill">Parallel Limbs</span>
+        </div>
+        <p id="study-desc" class="study-desc">Both limbs dip at the exact same angle in the same direction (parallel limbs), with an axial plane that can be vertical or inclined.</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Limb Rule:</strong> Identical dip &amp; direction (parallel)</span>
+          <span><span class="amber-k">Stress Regime:</span> Horizontal compression + shear</span>
+        </div>
+        <div class="compare-row">
+          <span style="font-size:10px;color:var(--text-muted);">Quick Contrast:</span>
+          <button id="btn-compare" class="compare-btn" type="button">Compare with Overturned →</button>
+        </div>
+      </div>
+
+      <div class="profile-wrap">
+        <div class="profile-head">
+          <span class="profile-title">Live 2D Cross-Section Profile</span>
+          <span id="profile-tag" class="profile-hint">Parallel Limbs</span>
+        </div>
+        <canvas id="profile-canvas" width="280" height="104"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: 5-TYPE SELECTOR & CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">LIMB ATTITUDE &amp; PHYSICS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Choose Limb Attitude Structure</span></div>
+        <div class="type-grid">
+          <button class="type-btn active" type="button" data-type="isoclinal">Isoclinal Fold<span class="sub">Parallel limbs, same dip</span></button>
+          <button class="type-btn amber" type="button" data-type="overturned">Overturned Fold<span class="sub">One limb rotated &gt;90°</span></button>
+          <button class="type-btn" type="button" data-type="homocline">Homocline<span class="sub">Uniform dip, 1 direction</span></button>
+          <button class="type-btn" type="button" data-type="monocline">Monocline<span class="sub">Step bend in flat beds</span></button>
+          <button class="type-btn wide amber" type="button" data-type="terrace">Structural Terrace<span class="sub">Locally horizontal bench inside regionally dipping strata</span></button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect 3D Overlays</span></div>
+        <div class="toggle-row">
+          <button id="tog-planes" class="tog-btn active" type="button">Axial / Planes</button>
+          <button id="tog-dips" class="tog-btn active" type="button">Dip Vectors</button>
+          <button id="tog-stress" class="tog-btn active" type="button">Stress &amp; Flow</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Governing Attitude Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span id="sl1-title" class="slider-name">Axial Plane / Regional Dip</span>
+            <span id="lbl-dip" class="slider-val amber">70°</span>
+          </div>
+          <input id="sl-dip" class="amber-sl" type="range" min="20" max="90" step="1" value="70">
+          <span id="sl1-help" class="slider-help">Tilts Isoclinal axial plane (inclined ↔ vertical) or Homocline/Terrace dip</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span id="sl2-title" class="slider-name">Overturn / Flexure Intensity</span>
+            <span id="lbl-int" class="slider-val">75%</span>
+          </div>
+          <input id="sl-int" type="range" min="0.30" max="1.00" step="0.02" value="0.75">
+          <span id="sl2-help" class="slider-help">Controls overturned rotation (&gt;90°), monocline step steepness, or terrace width</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Controls">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.92" aria-label="Deformation Progress Timeline">
+      <span id="lbl-time" class="time-readout">9.2 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Fold Limb Attitude</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">9.2 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Guide — Classification Based on Attitude of Fold Limbs</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">5 Structures &amp; Key Differences</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. TEXTBOOK METADATA FOR ALL 5 LIMB ATTITUDE STRUCTURES
+     ========================================================= */
+  const STRUCTURES = [
+    {
+      id: 'isoclinal',
+      name: 'Isoclinal Fold',
+      badge: 'Parallel Limbs',
+      amber: false,
+      defaultDip: 70,
+      compareTo: 'overturned',
+      compareLabel: 'Compare with Overturned →',
+      desc: 'Both limbs have the exact same amount of dip in the same direction—making the limbs strictly parallel—while the axial plane may be inclined or vertical.',
+      rule: 'Identical dip angle & direction on both limbs (parallel)',
+      stress: 'Intense horizontal σ₁ (vertical) or compression + shear (inclined)',
+      m1Lbl: 'Upper Limb', m2Lbl: 'Lower Limb',
+      profileTag: 'Parallel Limbs (Δ = 0°)'
+    },
+    {
+      id: 'overturned',
+      name: 'Overturned Fold',
+      badge: 'Limb Rotated >90°',
+      amber: true,
+      defaultDip: 50,
+      compareTo: 'isoclinal',
+      compareLabel: 'Compare with Isoclinal →',
+      desc: 'Both limbs dip in the same direction (usually at different angles) because intense asymmetric shear rotates one limb past 90°—creating overturned/inverted beds where older rock sits on top of younger rock.',
+      rule: 'Same dip direction; lower limb rotated >90° (inverted!)',
+      stress: 'Asymmetric horizontal compression + top-to-foreland simple shear',
+      m1Lbl: 'Normal Limb', m2Lbl: 'Overturned',
+      profileTag: 'Inverted Lower Limb (>90°)'
+    },
+    {
+      id: 'homocline',
+      name: 'Homocline',
+      badge: 'Uniform Dip',
+      amber: false,
+      defaultDip: 32,
+      compareTo: 'terrace',
+      compareLabel: 'Compare with Terrace →',
+      desc: 'A general term for a sequence of parallel sedimentary strata dipping uniformly at the same angle in one direction—such as one broad limb of a giant fold or a tilted fault block.',
+      rule: 'Constant uniform dip across the entire sequence',
+      stress: 'Regional block tilting / differential crustal uplift',
+      m1Lbl: 'Left Beds', m2Lbl: 'Right Beds',
+      profileTag: 'Uniform Monodirectional Dip'
+    },
+    {
+      id: 'monocline',
+      name: 'Monocline',
+      badge: 'Local Steepening',
+      amber: false,
+      defaultDip: 58,
+      compareTo: 'terrace',
+      compareLabel: 'Compare with Terrace →',
+      desc: 'A step-like bend in otherwise horizontal or gently dipping strata—characterized by a localized steep dip ramp connecting an elevated flat plateau to a lower flat plain.',
+      rule: 'Flat outer beds (0°) + locally steep step ramp',
+      stress: 'Differential vertical uplift above a blind basement fault',
+      m1Lbl: 'Outer Beds', m2Lbl: 'Step Ramp',
+      profileTag: 'Step Bend in Horizontal Beds'
+    },
+    {
+      id: 'terrace',
+      name: 'Structural Terrace',
+      badge: 'Local Flat Bench',
+      amber: true,
+      defaultDip: 34,
+      compareTo: 'monocline',
+      compareLabel: 'Compare with Monocline →',
+      desc: 'The geometric opposite of a monocline: regionally dipping strata flatten out locally into a horizontal bench (0° dip) before resuming the same regional dip further down-slope.',
+      rule: 'Regionally dipping flanks + locally horizontal (0°) terrace',
+      stress: 'Regional tilting interrupted by local flexural flattening',
+      m1Lbl: 'Regional Dip', m2Lbl: 'Terrace Bench',
+      profileTag: 'Flat Bench in Dipping Beds'
+    }
+  ];
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. What defines an Isoclinal Fold in terms of limb attitude?',
+      opts: [
+        'Both limbs dip at the exact same angle in the same direction (strictly parallel limbs)',
+        'One limb is horizontal and the other is vertical',
+        'Both limbs dip away from each other at 30°',
+        'The strata are completely undeformed'
+      ],
+      ans: 0,
+      exp: 'Isoclinal folds have strictly parallel limbs dipping equally in the same direction; their axial plane can be inclined or vertical.'
+    },
+    {
+      q: '2. What happens to the beds on the overturned limb of an Overturned Fold (Overfold)?',
+      opts: [
+        'They remain completely flat',
+        'They are rotated past 90°, inverting stratigraphic order so older strata lie physically above younger strata',
+        'They dip in the opposite direction to the normal limb',
+        'They lose all bedding planes'
+      ],
+      ans: 1,
+      exp: 'Rotating a limb beyond 90° produces overturned (inverted) beds dipping in the same direction as the normal limb.'
+    },
+    {
+      q: '3. Which term describes a series of rock strata having the exact same uniform dip in one direction (like a tilted fault block or single giant fold limb)?',
+      opts: [
+        'Monocline',
+        'Structural Terrace',
+        'Homocline',
+        'Overturned Fold'
+      ],
+      ans: 2,
+      exp: 'A Homocline is any sequence of strata sharing a uniform dip angle in a single direction.'
+    },
+    {
+      q: '4. How do a Monocline and a Structural Terrace contrast geometrically?',
+      opts: [
+        'A Monocline is a local steepening in horizontal beds; a Structural Terrace is a local horizontal flattening in regionally dipping beds',
+        'Both have overturned limbs rotated past 90°',
+        'A Structural Terrace only occurs in vertical beds',
+        'There is no geometric difference between them'
+      ],
+      ans: 0,
+      exp: 'Monocline = flat → locally steep → flat; Structural Terrace = dipping → locally horizontal (0°) → dipping.'
+    },
+    {
+      q: '5. Can an Isoclinal Fold have an inclined axial plane?',
+      opts: [
+        'No, its axial plane must always be 90° vertical',
+        'Yes—both limbs remain parallel whether the axial plane is vertical or inclined',
+        'Only if it turns into a monocline',
+        'No, inclined axial planes only occur in homoclines'
+      ],
+      ans: 1,
+      exp: 'An isoclinal fold’s axial plane may be vertical, inclined, or even horizontal (recumbent isoclinal), as long as both limbs remain parallel.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    type: 'isoclinal',
+    dipParam: 70,    // Controls Axial Plane Dip (Isoclinal), Regional Dip (Homocline/Terrace), or Ramp Steepness (Monocline)
+    intensity: 0.75, // Controls Overturn rotation (>90°), Monocline step relief, or Terrace bench width
+    time: 0.92,
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',
+    showPlanes: true,
+    showDips: true,
+    showStress: true,
+    showLabels: true,
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 10.0;
+  const L_HALF = 5.45; // Conserved neutral-surface half-length!
+  const BLOCK_L = 11.2;
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 17;
+  keyLight.shadow.camera.bottom = -17;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -5.8;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const floorGrid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.78;
+  floorGrid.material.transparent = true;
+  floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + PINCH-ZOOM CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.15, 0),
+    theta: 0.34,
+    phi: 1.18,
+    radius: 24.5,
+    tTheta: 0.34,
+    tPhi: 1.18,
+    tRadius: 24.5,
+    minR: 11,
+    maxR: 48,
+    baseRadius: 24.5,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (24.5 + (1.1 - aspect) * 19.0) : 24.5;
+    camCtrl.baseRadius = Math.min(44, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint();
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1))));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist; camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    fadeHint(); e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. EXACT BED-LENGTH-CONSERVED 2D CENTERLINE INTEGRATION FOR ALL 5 STRUCTURES
+     ========================================================= */
+  // 5 pure sedimentary rock strata (Law of Superposition: Bedrock -> Upper Sandstone)
+  const IFACE_D = [-1.20, -0.72, -0.24, 0.24, 0.72, 1.20];
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock',    color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',       color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',           color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Siltstone',       color: 0xb8895a, color2: 0xa3764b, topColor: 0xb8895a },
+    { name: 'Upper Sandstone', color: 0xc99b63, color2: 0xb8895a, topColor: 0xd9b382 }
+  ];
+
+  const NU = isCompactViewport() ? 56 : 80;
+  const NZ = isCompactViewport() ? 22 : 30;
+
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+  function smoothstep(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+  // Precomputed neutral-surface arc-length centerline (cx, cy, nx, ny) for iu = 0..NU
+  // Integrating by exact arc length ds = (2 * L_HALF) / NU guarantees 100% BED-LENGTH CONSERVATION on all 5 structures!
+  const centerline = {
+    cx: new Float32Array(NU + 1),
+    cy: new Float32Array(NU + 1),
+    nx: new Float32Array(NU + 1),
+    ny: new Float32Array(NU + 1),
+    ang: new Float32Array(NU + 1) // local bedding tangent angle in radians (0 = horizontal +X, -PI/2 = vertical down, <-PI/2 = OVERTURNED!)
+  };
+
+  function computeCenterline() {
+    const prog = 0.04 + 0.96 * easeInOut(state.time);
+    const totalLen = 2 * L_HALF;
+    const ds = totalLen / NU;
+    const t = state.type;
+
+    // Determine exact tangent angle alpha(u) along arc parameter u in [-1, 1]
+    // Convention: tangent T = (cos(alpha), sin(alpha)), stratigraphic way-up normal N = (-sin(alpha), cos(alpha))
+    // When alpha in (-PI/2, +PI/2): ny > 0 (NORMAL WAY-UP, youngest on top!)
+    // When alpha < -PI/2 (rotated past 90°!): ny < 0 (OVERTURNED / INVERTED, oldest physically above youngest!)
+    for (let i = 0; i <= NU; i++) {
+      const u = -1 + (i / NU) * 2;
+      let a = 0;
+
+      if (t === 'isoclinal') {
+        // Both limbs strictly parallel (180° total turn from +theta to +theta - PI), then tilted rigidly by Axial Plane Dip!
+        const R = 1.72;
+        const sHinge = R * (Math.PI * 0.5) * prog;
+        const s = Math.abs(u) * L_HALF;
+        const halfTurn = (Math.PI * 0.5) * prog;
+        let localA = 0;
+        if (s <= sHinge && sHinge > 1e-4) {
+          localA = (u < 0 ? 1 : -1) * (s / R);
+        } else {
+          localA = (u < 0 ? 1 : -1) * halfTurn;
+        }
+        // Rotate entire isoclinal fold so its axial plane dips at state.dipParam (35°..90°)
+        const tiltRad = ((90 - state.dipParam) * Math.PI) / 180;
+        a = localA - tiltRad;
+      } else if (t === 'overturned') {
+        // Left (upper/normal) limb dips toward -X at angle dipN; Right (lower/overturned) limb rotates PAST -90° (inverted, ny < 0)!
+        // Uses exact constant-radius circular hinge arc (R = 1.58 > 1.20 inner offset) for ZERO inner Bedrock core pinching!
+        const dipNormal = (26 + (90 - state.dipParam) * 0.32) * (Math.PI / 180) * prog;
+        const overturnExtra = (16 + state.intensity * 28) * (Math.PI / 180) * prog; // 16°..44° PAST vertical!
+        const aLeft = dipNormal;
+        const aRight = -(Math.PI * 0.5 + overturnExtra) * prog;
+        const totalTurn = Math.max(1e-4, aLeft - aRight);
+        const R_ov = 1.58;
+        const uHalf = Math.min(0.46, (R_ov * totalTurn * 0.5) / L_HALF);
+        if (u <= -uHalf) a = aLeft;
+        else if (u >= uHalf) a = aRight;
+        else a = aLeft - ((u + uHalf) / (2 * uHalf)) * totalTurn;
+      } else if (t === 'homocline') {
+        // Strictly uniform monodirectional dip across the entire sequence!
+        const regDip = Math.min(55, Math.max(12, state.dipParam * 0.65)) * (Math.PI / 180) * prog;
+        a = -regDip;
+      } else if (t === 'monocline') {
+        // Flat horizontal left plateau (0°) -> locally steep step ramp -> flat horizontal right plain (0°)
+        const rampDip = (32 + state.intensity * 42) * (Math.PI / 180) * prog;
+        const hw = 0.28;
+        const bump = smoothstep(-hw - 0.14, -hw + 0.08, u) * (1 - smoothstep(hw - 0.08, hw + 0.14, u));
+        a = -rampDip * bump;
+      } else if (t === 'terrace') {
+        // Regionally dipping flanks -> locally HORIZONTAL (0°) bench in the center -> resumes regional dip!
+        const regDip = Math.min(44, Math.max(16, state.dipParam * 0.55)) * (Math.PI / 180) * prog;
+        const hw = 0.18 + state.intensity * 0.20;
+        const flatMask = smoothstep(-hw - 0.12, -hw + 0.06, u) * (1 - smoothstep(hw - 0.06, hw + 0.12, u));
+        a = -regDip * (1 - flatMask);
+      }
+
+      centerline.ang[i] = a;
+      centerline.nx[i] = -Math.sin(a);
+      centerline.ny[i] =  Math.cos(a);
+    }
+
+    // Integrate exact arc-length positions (cx, cy) using trapezoidal rule
+    centerline.cx[0] = 0;
+    centerline.cy[0] = 0;
+    let sumX = 0, sumY = 0;
+    for (let i = 1; i <= NU; i++) {
+      const a0 = centerline.ang[i - 1], a1 = centerline.ang[i];
+      centerline.cx[i] = centerline.cx[i - 1] + 0.5 * (Math.cos(a0) + Math.cos(a1)) * ds;
+      centerline.cy[i] = centerline.cy[i - 1] + 0.5 * (Math.sin(a0) + Math.sin(a1)) * ds;
+      sumX += centerline.cx[i];
+      sumY += centerline.cy[i];
+    }
+    const avgX = sumX / (NU + 1);
+    const avgY = sumY / (NU + 1);
+    for (let i = 0; i <= NU; i++) {
+      centerline.cx[i] -= avgX;
+      centerline.cy[i] -= avgY;
+    }
+  }
+
+  function evalLayerPoint(iu, z, k, explodeShift, outVec) {
+    const d = IFACE_D[k];
+    const cx = centerline.cx[iu], cy = centerline.cy[iu];
+    const nx = centerline.nx[iu], ny = centerline.ny[iu];
+    outVec.set(
+      cx + nx * (d + (explodeShift || 0)),
+      cy + ny * (d + (explodeShift || 0)),
+      z
+    );
+    return outVec;
+  }
+
+  /* =========================================================
+     6. SOLID WATERTIGHT 3D VOLUMETRIC STRATA (ALL 6 FACES)
+     ========================================================= */
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NU + 1) * (NZ + 1);
+    const botVerts = (NU + 1) * (NZ + 1);
+    const frontVerts = (NU + 1) * 2;
+    const backVerts = (NU + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTmp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offTop + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let iu = 0; iu <= NU; iu++) {
+        const idx = offTop + iz * (NU + 1) + iu;
+        cTmp.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.06);
+        colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+      }
+    }
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offBot + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTmp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.06;
+        cTmp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTmp.r; colors[tIdx * 3 + 1] = cTmp.g; colors[tIdx * 3 + 2] = cTmp.b;
+        cTmp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTmp.r; colors[bIdx * 3 + 1] = cTmp.g; colors[bIdx * 3 + 2] = cTmp.b;
+      }
+    }
+    buildWall(offFront, NU, false);
+    buildWall(offBack, NU, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  const pTopTmp = new THREE.Vector3();
+  const pBotTmp = new THREE.Vector3();
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      const pos = st.geo.attributes.position.array;
+      const expShift = (s - 2) * 0.92 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          evalLayerPoint(iu, z, s + 1, expShift, pTopTmp);
+          evalLayerPoint(iu, z, s,     expShift, pBotTmp);
+
+          const iT = (offTop + iz * (NU + 1) + iu) * 3;
+          pos[iT] = pTopTmp.x; pos[iT + 1] = pTopTmp.y; pos[iT + 2] = pTopTmp.z;
+
+          const iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iB] = pBotTmp.x; pos[iB + 1] = pBotTmp.y; pos[iB + 2] = pBotTmp.z;
+
+          if (iz === NZ) {
+            const wT = (offFront + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iu === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+          if (iu === NU) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = pTopTmp.x; pos[wT + 1] = pTopTmp.y; pos[wT + 2] = pTopTmp.z;
+            pos[wB] = pBotTmp.x; pos[wB + 1] = pBotTmp.y; pos[wB + 2] = pBotTmp.z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. STRUCTURAL PLANES, DIP PROTRACTORS & MODE-AWARE STRESS FLOW
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+
+  const planesGroup = new THREE.Group();
+  overlayGroup.add(planesGroup);
+
+  function createPlaneQuad(colorHex) {
+    const pos = new Float32Array(12);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex([0, 2, 1, 1, 2, 3]);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+      color: colorHex, emissive: colorHex, emissiveIntensity: 0.20,
+      transparent: true, opacity: 0.17, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false
+    }));
+    planesGroup.add(mesh);
+
+    const bPos = new Float32Array(15);
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const border = new THREE.Line(bGeo, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.88 }));
+    planesGroup.add(border);
+    return { mesh, geo, pos, border, bGeo, bPos };
+  }
+
+  function setPlaneQuad(pl, xTop, yTop, xBot, yBot, halfL) {
+    const p = pl.pos, b = pl.bPos;
+    p[0] = xTop; p[1] = yTop; p[2] = -halfL;
+    p[3] = xBot; p[4] = yBot; p[5] = -halfL;
+    p[6] = xTop; p[7] = yTop; p[8] =  halfL;
+    p[9] = xBot; p[10] = yBot; p[11] = halfL;
+    pl.geo.attributes.position.needsUpdate = true;
+    pl.geo.computeVertexNormals();
+
+    b[0] = xTop; b[1] = yTop; b[2] = -halfL;
+    b[3] = xTop; b[4] = yTop; b[5] =  halfL;
+    b[6] = xBot; b[7] = yBot; b[8] =  halfL;
+    b[9] = xBot; b[10] = yBot; b[11] = -halfL;
+    b[12] = xTop; b[13] = yTop; b[14] = -halfL;
+    pl.bGeo.attributes.position.needsUpdate = true;
+  }
+
+  const planeA = createPlaneQuad(0x38bdf8);
+  const planeB = createPlaneQuad(0xf59e0b);
+
+  // 7B. Limb Dip Reference Lines & Way-Up Markers on Front Cutaway Face
+  const dipsGroup = new THREE.Group();
+  overlayGroup.add(dipsGroup);
+
+  function createDynamicLine(parent, maxPts, colorHex, opacity) {
+    const pos = new Float32Array(maxPts * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: opacity || 0.96 }));
+    parent.add(line);
+    return { line, geo, pos, maxPts };
+  }
+  function setLinePts(obj, pts) {
+    const n = Math.min(pts.length, obj.maxPts);
+    for (let i = 0; i < n; i++) {
+      obj.pos[i * 3] = pts[i].x; obj.pos[i * 3 + 1] = pts[i].y; obj.pos[i * 3 + 2] = pts[i].z;
+    }
+    obj.geo.setDrawRange(0, n);
+    obj.geo.attributes.position.needsUpdate = true;
+    obj.line.visible = n >= 2;
+  }
+
+  const dipLine1 = createDynamicLine(dipsGroup, 2, 0x38bdf8, 0.98);
+  const horizRef1 = createDynamicLine(dipsGroup, 2, 0x94a3b8, 0.65);
+  const dipLine2 = createDynamicLine(dipsGroup, 2, 0xf59e0b, 0.98);
+  const horizRef2 = createDynamicLine(dipsGroup, 2, 0x94a3b8, 0.65);
+
+  const wayUpSpheres = [];
+  const spGeo = new THREE.SphereGeometry(0.13, 12, 10);
+  for (let i = 0; i < 2; i++) {
+    const sp = new THREE.Mesh(spGeo, new THREE.MeshBasicMaterial({ color: i === 0 ? 0x38bdf8 : 0xf59e0b }));
+    dipsGroup.add(sp);
+    wayUpSpheres.push(sp);
+  }
+
+  // 7C. Mode-Aware Stress Chevrons & Bedding-Parallel Kinematic Streamlines
+  const stressGroup = new THREE.Group();
+  overlayGroup.add(stressGroup);
+
+  const FLOW_COUNT = 132;
+  const flowPos = new Float32Array(FLOW_COUNT * 3);
+  const flowCol = new Float32Array(FLOW_COUNT * 3);
+  const flowMeta = [];
+  for (let i = 0; i < FLOW_COUNT; i++) {
+    flowMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      layerK: 1 + (i % 4),
+      phase: hash2(i * 1.3, 5.1),
+      speed: 0.24 + hash2(i * 3.9, 1.7) * 0.14
+    });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.45);
+    flowCol[i * 3] = c.r; flowCol[i * 3 + 1] = c.g; flowCol[i * 3 + 2] = c.b;
+  }
+  const flowGeo = new THREE.BufferGeometry();
+  flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
+  flowGeo.setAttribute('color', new THREE.BufferAttribute(flowCol, 3));
+  stressGroup.add(new THREE.Points(flowGeo, new THREE.PointsMaterial({
+    size: 0.21, vertexColors: true, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.32); chevShape.lineTo(0.40, 0); chevShape.lineTo(0, -0.32);
+  chevShape.lineTo(0.13, -0.32); chevShape.lineTo(0.53, 0); chevShape.lineTo(0.13, 0.32);
+  chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.50, side: THREE.DoubleSide, depthWrite: false });
+
+  const stressChevs = [];
+  for (let side = -1; side <= 1; side += 2) {
+    for (let k = 0; k < 3; k++) {
+      const m = new THREE.Mesh(chevGeo, chevMat);
+      m.userData = { side, k };
+      stressGroup.add(m);
+      stressChevs.push(m);
+    }
+  }
+
+  /* =========================================================
+     8. OVERLAY SOLVER, LIVE TELEMETRY & 2D PROFILE
+     ========================================================= */
+  const labelDefs = [
+    { id: 'l1',     text: 'Limb 1',      amber: false },
+    { id: 'l2',     text: 'Limb 2',      amber: true },
+    { id: 'plane',  text: 'Axial Plane', amber: false },
+    { id: 'stress', text: 'Tectonic Stress', amber: true }
+  ];
+  const labelAnchors = {};
+  const labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div');
+    el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el);
+    labelDoms[d.id] = el;
+  });
+
+  function computeDipDegFromAngle(aRad) {
+    // True geological dip is acute angle [0°, 90°] from horizontal
+    const cosA = Math.abs(Math.cos(aRad));
+    const sinA = Math.abs(Math.sin(aRad));
+    return Math.round((Math.atan2(sinA, cosA) * 180) / Math.PI);
+  }
+
+  function updateOverlaysAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    const zFront = halfL + 0.14;
+    const t = state.type;
+    const info = STRUCTURES.find((x) => x.id === t);
+
+    overlayGroup.visible = state.viewMode !== 'studio';
+    planesGroup.visible = state.showPlanes;
+    dipsGroup.visible = state.showDips;
+    stressGroup.visible = state.showStress;
+
+    // Sample two characteristic points along the centerline
+    const iu1 = Math.round(NU * 0.16);
+    const iuMid = Math.round(NU * 0.50);
+    const iu2 = Math.round(NU * 0.84);
+
+    const a1 = centerline.ang[iu1];
+    const aMid = centerline.ang[iuMid];
+    const a2 = centerline.ang[iu2];
+
+    const dip1 = computeDipDegFromAngle(a1);
+    const dipMid = computeDipDegFromAngle(aMid);
+    const dip2 = computeDipDegFromAngle(a2);
+    const isLimb2Inverted = centerline.ny[iu2] < -0.05;
+
+    // 1. Structural Planes (Axial Plane for Isoclinal/Overturned, Dual Hinge Planes for Monocline/Terrace, Hidden for Homocline)
+    const expPad = 1.8 * explodeFactor;
+    if (t === 'isoclinal' || t === 'overturned') {
+      planeA.mesh.visible = true; planeA.border.visible = true;
+      planeB.mesh.visible = false; planeB.border.visible = false;
+      // Axial plane bisects the fold hinge at iuMid
+      const axAng = (t === 'isoclinal')
+        ? ((90 - state.dipParam) * Math.PI) / 180
+        : (0.5 * (a1 + a2 + Math.PI) - Math.PI * 0.5);
+      const axDirX = Math.sin(axAng), axDirY = Math.cos(axAng);
+      const hx = centerline.cx[iuMid], hy = centerline.cy[iuMid];
+      const lenP = 4.6 + expPad;
+      setPlaneQuad(planeA, hx + axDirX * lenP, hy + axDirY * lenP, hx - axDirX * lenP, hy - axDirY * lenP, halfL);
+      labelAnchors.plane.set(hx + axDirX * lenP, hy + axDirY * lenP + 0.35, -halfL * 0.4);
+      labelDoms.plane.querySelector('.l-txt').textContent = t === 'isoclinal' ? 'Axial Plane (Dip ' + state.dipParam + '°)' : 'Inclined Axial Plane';
+    } else if (t === 'monocline' || t === 'terrace') {
+      planeA.mesh.visible = true; planeA.border.visible = true;
+      planeB.mesh.visible = true; planeB.border.visible = true;
+      const iL = Math.round(NU * 0.34), iR = Math.round(NU * 0.66);
+      setPlaneQuad(planeA, centerline.cx[iL], centerline.cy[iL] + 3.2 + expPad, centerline.cx[iL], centerline.cy[iL] - 3.2 - expPad, halfL);
+      setPlaneQuad(planeB, centerline.cx[iR], centerline.cy[iR] + 3.2 + expPad, centerline.cx[iR], centerline.cy[iR] - 3.2 - expPad, halfL);
+      labelAnchors.plane.set(centerline.cx[iR], centerline.cy[iR] + 3.5 + expPad, -halfL * 0.3);
+      labelDoms.plane.querySelector('.l-txt').textContent = t === 'monocline' ? 'Monocline Hinge Planes' : 'Terrace Hinge Planes';
+    } else {
+      planeA.mesh.visible = false; planeA.border.visible = false;
+      planeB.mesh.visible = false; planeB.border.visible = false;
+      labelAnchors.plane.set(0, 3.2, 0);
+      labelDoms.plane.querySelector('.l-txt').textContent = 'Uniform Dipping Strata';
+    }
+
+    // 2. Dip Vector Lines & Horizontal Reference Ticks on Front Cutaway Face
+    const iCheck1 = (t === 'monocline' || t === 'terrace') ? iu1 : iu1;
+    const iCheck2 = (t === 'monocline' || t === 'terrace') ? iuMid : iu2;
+    const p1 = evalLayerPoint(iCheck1, zFront, 5, 2 * 0.92 * explodeFactor, new THREE.Vector3());
+    const p2 = evalLayerPoint(iCheck2, zFront, 5, 2 * 0.92 * explodeFactor, new THREE.Vector3());
+
+    const angC1 = centerline.ang[iCheck1];
+    const angC2 = centerline.ang[iCheck2];
+    const vLen = 1.9;
+    setLinePts(dipLine1, [p1.clone().add(new THREE.Vector3(-Math.cos(angC1) * vLen * 0.5, -Math.sin(angC1) * vLen * 0.5, 0)), p1.clone().add(new THREE.Vector3(Math.cos(angC1) * vLen * 0.5, Math.sin(angC1) * vLen * 0.5, 0))]);
+    setLinePts(horizRef1, [p1.clone().add(new THREE.Vector3(-1.1, 0, 0)), p1.clone().add(new THREE.Vector3(1.1, 0, 0))]);
+    setLinePts(dipLine2, [p2.clone().add(new THREE.Vector3(-Math.cos(angC2) * vLen * 0.5, -Math.sin(angC2) * vLen * 0.5, 0)), p2.clone().add(new THREE.Vector3(Math.cos(angC2) * vLen * 0.5, Math.sin(angC2) * vLen * 0.5, 0))]);
+    setLinePts(horizRef2, [p2.clone().add(new THREE.Vector3(-1.1, 0, 0)), p2.clone().add(new THREE.Vector3(1.1, 0, 0))]);
+    wayUpSpheres[0].position.copy(p1);
+    wayUpSpheres[1].position.copy(p2);
+
+    // 3. Telemetry & 3D Labels
+    let v1 = '', s1 = '', v2 = '', s2 = '', v3 = '', s3 = '';
+    if (t === 'isoclinal') {
+      v1 = dip1 + '°'; s1 = 'Same Direction';
+      v2 = dip2 + '°'; s2 = 'Parallel Limb';
+      v3 = '0° Δ'; s3 = 'Strictly Parallel';
+      labelDoms.l1.querySelector('.l-txt').textContent = 'Limb 1 (Dip ' + dip1 + '°)';
+      labelDoms.l2.querySelector('.l-txt').textContent = 'Limb 2 (Parallel ' + dip2 + '°)';
+      labelDoms.stress.querySelector('.l-txt').textContent = state.dipParam >= 75 ? 'Horizontal Compression (σ₁)' : 'Asymmetric Shear + σ₁';
+    } else if (t === 'overturned') {
+      v1 = dip1 + '°'; s1 = 'Normal (↑)';
+      v2 = dip2 + '°'; s2 = isLimb2Inverted ? 'Overturned (↓)' : 'Steep Limb';
+      v3 = isLimb2Inverted ? '>90°' : Math.abs(dip2 - dip1) + '° Δ';
+      s3 = isLimb2Inverted ? 'Inverted Beds!' : 'Steepening';
+      labelDoms.l1.querySelector('.l-txt').textContent = 'Normal Limb (' + dip1 + '° ↑)';
+      labelDoms.l2.querySelector('.l-txt').textContent = 'Overturned Limb (' + dip2 + '° ↓ Inverted)';
+      labelDoms.stress.querySelector('.l-txt').textContent = 'Top-to-Foreland Simple Shear';
+    } else if (t === 'homocline') {
+      v1 = dip1 + '°'; s1 = 'Uniform Dip';
+      v2 = dip2 + '°'; s2 = 'Same Angle';
+      v3 = '0° Δ'; s3 = '1-Direction Tilt';
+      labelDoms.l1.querySelector('.l-txt').textContent = 'Uniform Dip (' + dip1 + '°)';
+      labelDoms.l2.querySelector('.l-txt').textContent = 'Homoclinal Strata (' + dip2 + '°)';
+      labelDoms.stress.querySelector('.l-txt').textContent = 'Regional Block Tilting';
+    } else if (t === 'monocline') {
+      v1 = dip1 + '°'; s1 = 'Flat Outer Beds';
+      v2 = dipMid + '°'; s2 = 'Steep Step Ramp';
+      v3 = '+' + Math.max(0, dipMid - dip1) + '°'; s3 = 'Local Steepening';
+      labelDoms.l1.querySelector('.l-txt').textContent = 'Horizontal Plateau (' + dip1 + '°)';
+      labelDoms.l2.querySelector('.l-txt').textContent = 'Monocline Ramp (' + dipMid + '°)';
+      labelDoms.stress.querySelector('.l-txt').textContent = 'Vertical Basement Uplift';
+    } else {
+      v1 = dip1 + '°'; s1 = 'Regional Dip';
+      v2 = dipMid + '°'; s2 = 'Local Horizontal';
+      v3 = '0° Flat'; s3 = 'Terrace Bench';
+      labelDoms.l1.querySelector('.l-txt').textContent = 'Regional Dip (' + dip1 + '°)';
+      labelDoms.l2.querySelector('.l-txt').textContent = 'Horizontal Terrace (' + dipMid + '°)';
+      labelDoms.stress.querySelector('.l-txt').textContent = 'Regional Tilt + Local Flattening';
+    }
+
+    labelAnchors.l1.set(p1.x, p1.y + 0.72, zFront);
+    labelAnchors.l2.set(p2.x, p2.y + (t === 'overturned' ? -0.85 : 0.72), zFront);
+    labelAnchors.stress.set(t === 'monocline' ? -3.0 : 5.8, t === 'monocline' ? -3.6 : 0.2, 0);
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('lbl-m1', info.m1Lbl); set('lbl-m2', info.m2Lbl);
+    set('val-m1', v1); set('sub-m1', s1);
+    set('val-m2', v2); set('sub-m2', s2);
+    set('val-m3', v3); set('sub-m3', s3);
+
+    set('m-val-m1', v1); set('m-sub-m1', s1);
+    set('m-val-m2', v2); set('m-sub-m2', s2);
+    set('m-val-m3', v3); set('m-sub-m3', s3);
+
+    draw2DProfile(info);
+  }
+
+  const rotMat = new THREE.Matrix4();
+  const xPosV = new THREE.Vector3(1, 0, 0);
+  const xNegV = new THREE.Vector3(-1, 0, 0);
+  const yPosV = new THREE.Vector3(0, 1, 0);
+  const yNegV = new THREE.Vector3(0, -1, 0);
+  const zPosV = new THREE.Vector3(0, 0, 1);
+
+  function orientChev(mesh, dirVec) {
+    const xD = dirVec.clone().normalize();
+    const yD = zPosV;
+    const zD = new THREE.Vector3().crossVectors(xD, yD).normalize();
+    rotMat.makeBasis(xD, yD, zD);
+    mesh.quaternion.setFromRotationMatrix(rotMat);
+  }
+
+  function updateAnimatedFlow(elapsedSec, explodeFactor) {
+    if (!overlayGroup.visible || !stressGroup.visible) return;
+    const halfL = BLOCK_L * 0.5;
+    const t = state.type;
+    const p = new THREE.Vector3();
+
+    // 1. Bedding-parallel kinematic particles on front cutaway face
+    for (let i = 0; i < FLOW_COUNT; i++) {
+      const fm = flowMeta[i];
+      const prog = (fm.phase + elapsedSec * fm.speed) % 1;
+      let uFrac = prog;
+      if (t === 'isoclinal' || t === 'overturned') {
+        // Flexural slip from outer limbs toward hinge (u = 0.5)
+        uFrac = fm.side < 0 ? (0.04 + prog * 0.44) : (0.96 - prog * 0.44);
+      } else {
+        // Gentle down-dip / flexure transport along strata
+        uFrac = 0.05 + prog * 0.90;
+      }
+      const iu = Math.max(0, Math.min(NU, Math.round(uFrac * NU)));
+      const expShift = (fm.layerK - 2.5) * 0.92 * explodeFactor;
+      evalLayerPoint(iu, halfL + 0.14, fm.layerK, expShift, p);
+      flowPos[i * 3] = p.x; flowPos[i * 3 + 1] = p.y; flowPos[i * 3 + 2] = p.z;
+    }
+    flowGeo.attributes.position.needsUpdate = true;
+
+    // 2. Mode-Aware Tectonic Stress Chevrons (100% geologically authentic per structure!)
+    for (let i = 0; i < stressChevs.length; i++) {
+      const c = stressChevs[i];
+      const { side, k } = c.userData;
+      const prog = (elapsedSec * 0.45 + k / 3) % 1;
+
+      if (t === 'isoclinal' && state.dipParam >= 75) {
+        // Vertical Isoclinal: Symmetric Horizontal Compression (σ₁)
+        c.position.set(side * (4.2 + 2.4 * (1 - prog)), -0.3, 0);
+        orientChev(c, side > 0 ? xNegV : xPosV);
+      } else if (t === 'isoclinal' || t === 'overturned') {
+        // Inclined Isoclinal & Overturned Fold: Top-to-Foreland Simple Shear + Horizontal Compression!
+        const isTop = side > 0;
+        const yP = isTop ? 2.8 : -2.8;
+        const xP = isTop ? (-3.6 + prog * 7.2) : (3.6 - prog * 7.2);
+        c.position.set(xP, yP, 0);
+        orientChev(c, isTop ? xPosV : xNegV);
+      } else if (t === 'monocline') {
+        // Monocline: Vertical Basement Uplift beneath elevated left block, subsidence/stability on right!
+        if (side < 0) {
+          c.position.set(-3.1, -4.6 + prog * 2.2, 0);
+          orientChev(c, yPosV);
+        } else {
+          c.position.set(3.1, -2.4 - prog * 1.6, 0);
+          orientChev(c, yNegV);
+        }
+      } else {
+        // Homocline & Structural Terrace: Regional Differential Uplift (left rises, right tilts down)
+        if (side < 0) {
+          c.position.set(-4.2, -3.6 + prog * 2.0, 0);
+          orientChev(c, yPosV);
+        } else {
+          c.position.set(4.2, 1.8 - prog * 2.0, 0);
+          orientChev(c, yNegV);
+        }
+      }
+      c.scale.setScalar(0.90 + Math.sin(prog * Math.PI) * 0.25);
+    }
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (d.id === 'plane' && !state.showPlanes) { dom.style.display = 'none'; return; }
+      if ((d.id === 'l1' || d.id === 'l2') && !state.showDips) { dom.style.display = 'none'; return; }
+      if (d.id === 'stress' && !state.showStress) { dom.style.display = 'none'; return; }
+      projVec.copy(labelAnchors[d.id]).project(camera);
+      if (projVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { dom.style.display = 'none'; return; }
+      dom.style.display = 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px';
+      dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  /* =========================================================
+     9. LIVE 2D CROSS-SECTION PROFILE CANVAS
+     ========================================================= */
+  const profileCanvas = document.getElementById('profile-canvas');
+  const pCtx = profileCanvas.getContext('2d');
+
+  function draw2DProfile(info) {
+    const W = profileCanvas.width, H = profileCanvas.height;
+    pCtx.clearRect(0, 0, W, H);
+    pCtx.fillStyle = '#0f172a';
+    pCtx.fillRect(0, 0, W, H);
+
+    // Subtle horizontal reference grid line
+    pCtx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+    pCtx.lineWidth = 1;
+    pCtx.beginPath(); pCtx.moveTo(10, H * 0.5); pCtx.lineTo(W - 10, H * 0.5); pCtx.stroke();
+
+    const cx0 = W * 0.5, cy0 = H * 0.52, sc = 11.5;
+    const p = new THREE.Vector3();
+
+    // Draw Sandstone (top, k=5) & Bedrock (bottom, k=0) profiles
+    [0, 3, 5].forEach((k) => {
+      pCtx.beginPath();
+      for (let i = 0; i <= NU; i += 2) {
+        evalLayerPoint(i, 0, k, 0, p);
+        const px = cx0 + p.x * sc;
+        const py = cy0 - p.y * sc;
+        if (i === 0) pCtx.moveTo(px, py); else pCtx.lineTo(px, py);
+      }
+      pCtx.strokeStyle = k === 5 ? '#d9b382' : (k === 3 ? '#38bdf8' : '#64748b');
+      pCtx.lineWidth = k === 3 ? 2.6 : 1.6;
+      pCtx.stroke();
+    });
+
+    // Way-up indicator badge for Overturned Fold
+    if (state.type === 'overturned') {
+      pCtx.fillStyle = '#38bdf8';
+      pCtx.font = '700 9px Inter, sans-serif';
+      pCtx.fillText('↑ Normal', 12, 16);
+      pCtx.fillStyle = '#f59e0b';
+      pCtx.fillText('↓ Overturned (>90°)', W - 104, H - 8);
+    }
+    document.getElementById('profile-tag').textContent = info.profileTag;
+  }
+
+  /* =========================================================
+     10. UI WIRING, CONTROLS & MOBILE DRAWER
+     ========================================================= */
+  const slDip = document.getElementById('sl-dip');
+  const slInt = document.getElementById('sl-int');
+  const slTime = document.getElementById('sl-time');
+
+  function selectType(typeId) {
+    state.type = typeId;
+    const info = STRUCTURES.find((x) => x.id === typeId);
+    state.dipParam = info.defaultDip;
+
+    document.querySelectorAll('[data-type]').forEach((b) => b.classList.toggle('active', b.dataset.type === typeId));
+
+    const nameEl = document.getElementById('study-name');
+    nameEl.textContent = info.name;
+    nameEl.className = 'study-name' + (info.amber ? ' amber' : '');
+    const badgeEl = document.getElementById('study-badge');
+    badgeEl.textContent = info.badge;
+    badgeEl.className = 'badge-pill' + (info.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = info.desc;
+    document.getElementById('study-facts').innerHTML =
+      '<span><strong>Limb Rule:</strong> ' + info.rule + '</span>' +
+      '<span><span class="amber-k">Stress Regime:</span> ' + info.stress + '</span>';
+
+    const cmpBtn = document.getElementById('btn-compare');
+    cmpBtn.textContent = info.compareLabel;
+    cmpBtn.dataset.target = info.compareTo;
+
+    syncSliderReadouts();
+    state.dirty = true;
+    if (state.mobileDrawer) renderMobileDrawer();
+  }
+  document.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => selectType(b.dataset.type)));
+  document.getElementById('btn-compare').addEventListener('click', (e) => {
+    const t = e.currentTarget.dataset.target;
+    if (t) selectType(t);
+  });
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-dip').textContent = state.dipParam + '°';
+    document.getElementById('lbl-int').textContent = Math.round(state.intensity * 100) + '%';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slDip.value = state.dipParam;
+    slInt.value = state.intensity;
+    slTime.value = state.time;
+  }
+
+  slDip.addEventListener('input', (e) => { state.dipParam = parseInt(e.target.value, 10); syncSliderReadouts(); state.dirty = true; });
+  slInt.addEventListener('input', (e) => { state.intensity = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlayButtons(); syncSliderReadouts(); state.dirty = true; });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const togPlanes = document.getElementById('tog-planes');
+  const togDips = document.getElementById('tog-dips');
+  const togStress = document.getElementById('tog-stress');
+  togPlanes.addEventListener('click', () => { state.showPlanes = !state.showPlanes; togPlanes.classList.toggle('active', state.showPlanes); state.dirty = true; });
+  togDips.addEventListener('click', () => { state.showDips = !state.showDips; togDips.classList.toggle('active', state.showDips); state.dirty = true; });
+  togStress.addEventListener('click', () => { state.showStress = !state.showStress; togStress.classList.toggle('active', state.showStress); state.dirty = true; });
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.995) state.time = 0;
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    camCtrl.tTheta = 0.34; camCtrl.tPhi = 1.18; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.15, 0); camCtrl.userZoomed = false;
+    state.intensity = 0.75; state.time = 0.92;
+    state.showPlanes = true; state.showDips = true; state.showStress = true;
+    togPlanes.classList.add('active'); togDips.classList.add('active'); togStress.classList.add('active');
+    setViewMode('lab');
+    selectType('isoclinal');
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     11. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    const info = STRUCTURES.find((x) => x.id === state.type);
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = info.name;
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card"><span class="metric-label">' + info.m1Lbl + '</span><span id="m-val-m1" class="metric-value">' + document.getElementById('val-m1').textContent + '</span><span id="m-sub-m1" class="metric-sub">' + document.getElementById('sub-m1').textContent + '</span></div>' +
+          '<div class="metric-card amber"><span class="metric-label">' + info.m2Lbl + '</span><span id="m-val-m2" class="metric-value">' + document.getElementById('val-m2').textContent + '</span><span id="m-sub-m2" class="metric-sub">' + document.getElementById('sub-m2').textContent + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Attitude</span><span id="m-val-m3" class="metric-value">' + document.getElementById('val-m3').textContent + '</span><span id="m-sub-m3" class="metric-sub">' + document.getElementById('sub-m3').textContent + '</span></div>' +
+        '</div>' +
+        '<div class="study-card"><div class="study-head"><span class="study-name">' + info.name + '</span><span class="badge-pill">' + info.badge + '</span></div><p class="study-desc">' + info.desc + '</p></div>';
+    } else {
+      drawerTitle.textContent = 'Choose Structure & Controls';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div class="type-grid">' +
+          STRUCTURES.map((s, idx) => '<button class="type-btn ' + (idx === 4 ? 'wide ' : '') + (s.amber ? 'amber ' : '') + (state.type === s.id ? 'active' : '') + '" data-mt="' + s.id + '" type="button">' + s.name + '</button>').join('') +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Dip Angle</span><span id="m-v-d" class="slider-val amber">' + state.dipParam + '°</span></div><input id="m-sl-d" class="amber-sl" type="range" min="20" max="90" step="1" value="' + state.dipParam + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Intensity</span><span id="m-v-i" class="slider-val">' + Math.round(state.intensity * 100) + '%</span></div><input id="m-sl-i" type="range" min="0.30" max="1.00" step="0.02" value="' + state.intensity + '"></div>' +
+        '</div>' +
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-mm="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-mm="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-mm="studio" type="button">Studio</button>' +
+        '</div></div>';
+
+      drawerBody.querySelectorAll('[data-mt]').forEach((b) => b.addEventListener('click', () => selectType(b.dataset.mt)));
+      drawerBody.querySelectorAll('[data-mm]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mm); renderMobileDrawer(); }));
+      document.getElementById('m-sl-d').addEventListener('input', (e) => { state.dipParam = parseInt(e.target.value, 10); document.getElementById('m-v-d').textContent = state.dipParam + '°'; syncSliderReadouts(); state.dirty = true; });
+      document.getElementById('m-sl-i').addEventListener('input', (e) => { state.intensity = parseFloat(e.target.value); document.getElementById('m-v-i').textContent = Math.round(state.intensity * 100) + '%'; syncSliderReadouts(); state.dirty = true; });
+    }
+  }
+
+  /* =========================================================
+     12. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let rows = '';
+      STRUCTURES.forEach((s) => {
+        rows += '<tr><td style="color:' + (s.amber ? 'var(--amber)' : 'var(--cyan)') + ';">' + s.name + '</td><td>' + s.rule + '</td><td>' + s.stress + '</td></tr>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;">Complete reference for all <strong>5 Structures Classified by Attitude of Fold Limbs</strong>:</p>' +
+        '<table class="cmp-table"><thead><tr><th>Structure</th><th>Limb Attitude Rule</th><th>Tectonic Stress / Origin</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="exp-box"><h4>Key Contrasts to Explore</h4><ul>' +
+          '<li><strong>Isoclinal vs. Overturned:</strong> Both have limbs dipping in the same direction—in <em>Isoclinal</em> both limbs are strictly parallel, whereas in <em>Overturned</em> the lower limb is rotated past 90° (inverting older bedrock over younger sandstone!).</li>' +
+          '<li><strong>Monocline vs. Structural Terrace:</strong> Click <em>Monocline</em> (flat beds with a local steep step), then click <em>Compare with Terrace</em> (dipping beds with a local horizontal 0° bench)!</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     13. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.dirty = true;
+      slTime.value = state.time;
+      const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+      document.getElementById('lbl-time').textContent = myr;
+      document.getElementById('m-lbl-time').textContent = myr;
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      computeCenterline();
+      updateStrataGeometry(explodeSmooth);
+      updateOverlaysAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    updateAnimatedFlow(elapsedSec, explodeSmooth);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  selectType('isoclinal');
+  computeCenterline();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateOverlaysAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
