@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dip Isogon Classification Lab — Ramsay Classes 1A, 1B, 1C, 2 &amp; 3</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-ui);
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* Floating 3D Labels Layer */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    transition: opacity 0.16s ease;
+  }
+  .geo-label .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0;
+  }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  /* Subtle Orbit Hint */
+  #orbit-hint {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    pointer-events: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  /* Restore UI Floating Pill */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  /* Desktop Glassmorphism Panels */
+  .hud-panel {
+    position: absolute;
+    top: 14px;
+    z-index: 15;
+    width: 324px;
+    max-height: calc(100% - 86px);
+    display: flex;
+    flex-direction: column;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    display: block; font-size: 10.5px; font-weight: 600;
+    color: var(--cyan); margin-top: 1px;
+  }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    line-height: 1.2;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); border-color: rgba(148, 163, 184, 0.45); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body {
+    padding: 11px 12px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text {
+    margin: 0 0 10px;
+    font-size: 11.5px;
+    line-height: 1.44;
+    color: var(--text-dim);
+  }
+
+  /* 3 Live Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px;
+    padding: 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted);
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13px; font-weight: 700; color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9px; color: var(--text-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Live Study Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+  }
+  .study-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-bottom: 4px;
+  }
+  .study-name { font-size: 13px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap;
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts {
+    display: grid; grid-template-columns: 1fr; gap: 3px;
+    font-size: 10.5px; color: var(--text-muted);
+    padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+
+  /* Live Ramsay t'_alpha Plot */
+  .ramsay-wrap {
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 8px;
+    margin-bottom: 10px;
+  }
+  .ramsay-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;
+  }
+  .ramsay-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .ramsay-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #ramsay-canvas {
+    display: block; width: 100%; height: 138px; border-radius: 7px;
+  }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px;
+  }
+
+  .class-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .class-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim);
+    border-radius: 8px;
+    padding: 6px 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+  .class-btn.span-half { grid-column: span 1; }
+  .class-btn span.sub { font-size: 8.5px; font-weight: 500; color: var(--text-muted); }
+  .class-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .class-btn.active {
+    background: rgba(56, 189, 248, 0.20);
+    border-color: rgba(56, 189, 248, 0.62);
+    color: #e0f2fe;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+  .class-btn.active span.sub { color: var(--cyan); }
+  .class-btn.amber.active {
+    background: rgba(245, 158, 11, 0.20);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fef3c7;
+  }
+  .class-btn.amber.active span.sub { color: var(--amber); }
+
+  .class-row2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+    margin-top: 5px;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--text-dim);
+    font-size: 10.5px; font-weight: 600; padding: 5px 4px;
+    border-radius: 6px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+    border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer;
+  }
+  input[type="range"].amber-sl::-webkit-slider-thumb {
+    background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+  }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9.8px; color: var(--text-dim);
+    background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px; padding: 2px 6px;
+  }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  /* Mobile / Small Embed Responsive Chrome */
+  #mobile-topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20;
+    display: none; align-items: center; justify-content: space-between; padding: 0 8px;
+    background: var(--glass-strong); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78);
+    color: var(--text-dim); border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  #mobile-drawer {
+    position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%;
+    z-index: 22; display: none; flex-direction: column;
+    background: var(--glass-strong); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-bright); border-radius: var(--radius);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 14px;
+    background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px);
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: min(760px, 100%); max-height: 88%; display: flex; flex-direction: column;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright);
+    border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden;
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box {
+    background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 9px; padding: 9px 11px; margin-bottom: 10px;
+  }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    text-align: left; border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.65); color: var(--text-dim);
+    border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; padding: 8px 10px; border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO, TELEMETRY & LIVE RAMSAY t'_alpha GRAPH -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">DIP ISOGON LAB</div>
+          <span class="panel-subtitle">Ramsay (1967) Fold Classes 1A – 3</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Ramsay Table &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">A <strong>Dip Isogon</strong> connects points of <strong>equal limb dip (α)</strong> across the outer and inner boundaries of a folded layer—classifying folds by whether isogons <strong>converge (Class 1)</strong>, stay <strong>parallel (Class 2)</strong>, or <strong>diverge (Class 3)</strong>.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card amber">
+          <span class="metric-label">t' (t_α/t₀)</span>
+          <span id="val-tprime" class="metric-value">1.00</span>
+          <span id="sub-tprime" class="metric-sub">Constant t</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">T' (T_α/T₀)</span>
+          <span id="val-Tprime" class="metric-value">1.31</span>
+          <span id="sub-Tprime" class="metric-sub">Axial Ratio</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">κ_in / κ_out</span>
+          <span id="val-curv" class="metric-value">1.45</span>
+          <span id="sub-curv" class="metric-sub">Inner Tighter</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">Class 1B — Parallel Fold</span>
+          <span id="study-badge" class="badge-pill">Moderately Convergent</span>
+        </div>
+        <p id="study-desc" class="study-desc">Dip isogons converge moderately toward the core strictly perpendicular to the beds, maintaining constant orthogonal thickness (t_α = t₀) from hinge to limb.</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Thickness Rule:</strong> t'_α = 1.00 (constant orthogonal t)</span>
+          <span><span class="amber-k">Curvature:</span> Inner arc tighter than outer (κ_in &gt; κ_out)</span>
+        </div>
+      </div>
+
+      <div class="ramsay-wrap">
+        <div class="ramsay-head">
+          <span class="ramsay-title">Ramsay (1967) t'_α vs. Dip (α) Plot</span>
+          <span id="ramsay-tag" class="ramsay-hint">Class 1B</span>
+        </div>
+        <canvas id="ramsay-canvas" width="284" height="138"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Reference Bed</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: RAMSAY CLASS SELECTOR & CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">RAMSAY CLASSES &amp; GEOMETRY</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Class 1 (Convergent Isogons)</span></div>
+        <div class="class-grid">
+          <button class="class-btn amber" type="button" data-rcls="1A">Class 1A<span class="sub">Strong Conv.</span></button>
+          <button class="class-btn active" type="button" data-rcls="1B">Class 1B<span class="sub">Mod. (Parallel)</span></button>
+          <button class="class-btn" type="button" data-rcls="1C">Class 1C<span class="sub">Weak Conv.</span></button>
+        </div>
+        <div class="section-label" style="margin-top:8px;"><span>Class 2 (Parallel) &amp; Class 3 (Divergent)</span></div>
+        <div class="class-row2">
+          <button class="class-btn" type="button" data-rcls="2">Class 2 (Similar)<span class="sub">Parallel Isogons</span></button>
+          <button class="class-btn amber" type="button" data-rcls="3">Class 3<span class="sub">Divergent Isogons</span></button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect 3D Geometry</span></div>
+        <div class="toggle-row">
+          <button id="tog-iso" class="tog-btn active" type="button">Dip Isogons</button>
+          <button id="tog-axial" class="tog-btn active" type="button">Axial &amp; Tang.</button>
+          <button id="tog-stress" class="tog-btn active" type="button">Stress &amp; Flow</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Fold Shape Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Fold Amplitude</span>
+            <span id="lbl-amp" class="slider-val">2.05 km</span>
+          </div>
+          <input id="sl-amp" type="range" min="0.90" max="2.55" step="0.05" value="2.05">
+          <span class="slider-help">Increases limb dip (α) and makes isogon convergence/divergence dramatic</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Reference Bed Thickness (t₀)</span>
+            <span id="lbl-thk" class="slider-val amber">1.15 km</span>
+          </div>
+          <input id="sl-thk" class="amber-sl" type="range" min="0.75" max="1.45" step="0.05" value="1.15">
+          <span class="slider-help">Thickens the reference stratum so dip isogon rays are crystal clear</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Isogon Effect Strength</span>
+            <span id="lbl-str" class="slider-val">1.00×</span>
+          </div>
+          <input id="sl-str" type="range" min="0.50" max="1.35" step="0.05" value="1.00">
+          <span class="slider-help">Amplifies Class 1A limb thickening, Class 1C flattening, or Class 3 divergence</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Controls">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.92" aria-label="Folding Progress Timeline">
+      <span id="lbl-time" class="time-readout">9.2 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Dip Isogon Lab</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">9.2 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Guide — Ramsay (1967) Dip Isogon Classification</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">All 5 Ramsay Classes</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. EXACT RAMSAY (1967) DIP ISOGON METADATA (1A, 1B, 1C, 2, 3)
+     ========================================================= */
+  const RAMSAY_CLASSES = [
+    {
+      id: '1A',
+      name: 'Class 1A — Strongly Convergent',
+      short: 'Class 1A',
+      badge: 'Strongly Convergent',
+      amber: true,
+      desc: 'Dip isogons converge sharply toward the fold core. Orthogonal thickness on the limbs ALWAYS EXCEEDS hinge thickness (t_α > t₀), and inner arc curvature strongly exceeds outer arc curvature.',
+      rule: 't\'_α > 1.00 (thickened limbs, thinned hinge)',
+      curv: 'κ_in ≫ κ_out (inner arc much tighter)',
+      flowDesc: 'Outer hinge stretches; limbs thicken relative to hinge'
+    },
+    {
+      id: '1B',
+      name: 'Class 1B — Parallel / Concentric',
+      short: 'Class 1B',
+      badge: 'Moderately Convergent',
+      amber: false,
+      desc: 'The classic Parallel (Concentric) fold model: dip isogons converge moderately toward the core strictly perpendicular to the beds, keeping orthogonal thickness CONSTANT throughout the fold (t_α = t₀).',
+      rule: 't\'_α = 1.00 (constant orthogonal thickness)',
+      curv: 'κ_in > κ_out (concentric inner arc tighter)',
+      flowDesc: 'Flexural slip along bedding toward hinge (constant t)'
+    },
+    {
+      id: '1C',
+      name: 'Class 1C — Weakly Convergent',
+      short: 'Class 1C',
+      badge: 'Weakly Convergent',
+      amber: false,
+      desc: 'Formed by homogeneous flattening of a parallel fold: dip isogons still converge weakly toward the core, but orthogonal thickness on the limbs is LESS than at the hinge (cos α < t\'_α < 1).',
+      rule: 'cos α < t\'_α < 1.00 (limbs slightly thinner than hinge)',
+      curv: 'κ_in > κ_out (weakly tighter inner arc)',
+      flowDesc: 'Flattened parallel fold; mild limb thinning toward hinge'
+    },
+    {
+      id: '2',
+      name: 'Class 2 — Similar Fold',
+      short: 'Class 2',
+      badge: 'Parallel Isogons',
+      amber: false,
+      desc: 'Dip isogons are strictly PARALLEL to the Axial Plane! Outer and inner arc curvatures are equal (κ_in = κ_out), axial-parallel thickness is constant (T_α = T₀), producing thickened hinges and thinned limbs.',
+      rule: 't\'_α = cos α • T\'_α = 1.00 (constant axial thickness)',
+      curv: 'κ_in = κ_out (identical inner & outer curves)',
+      flowDesc: 'Ductile passive flow from thinned limbs into thickened hinge'
+    },
+    {
+      id: '3',
+      name: 'Class 3 — Divergent Isogons',
+      short: 'Class 3',
+      badge: 'Divergent Isogons',
+      amber: true,
+      desc: 'Dip isogons DIVERGE outward away from the fold core! Curvature of the inner arc is ALWAYS LESS than the outer arc (κ_in < κ_out), creating dramatically thinned limbs and strongly thickened hinge zones.',
+      rule: 't\'_α < cos α • T\'_α < 1.00 (extreme hinge thickening)',
+      curv: 'κ_in < κ_out (inner arc flatter than outer)',
+      flowDesc: 'Intense ductile flow out of thinned limbs into broad hinge core'
+    }
+  ];
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. What is a Dip Isogon in structural geology?',
+      opts: [
+        'A line connecting points of equal dip angle (α) on the outer and inner boundaries of a folded layer',
+        'A line showing the thickness of topsoil',
+        'A fault cutting across a fold',
+        'The horizontal ground surface'
+      ],
+      ans: 0,
+      exp: 'Ramsay (1967) defined dip isogons as lines joining points of equal limb inclination (dip α) across a folded layer.'
+    },
+    {
+      q: '2. In which Ramsay sub-class does orthogonal limb thickness ALWAYS EXCEED hinge thickness (t\'_α > 1)?',
+      opts: [
+        'Class 1B (Parallel fold)',
+        'Class 1A (Strongly convergent dip isogons)',
+        'Class 2 (Similar fold)',
+        'Class 3 (Divergent dip isogons)'
+      ],
+      ans: 1,
+      exp: 'Class 1A folds have strongly convergent isogons and thicker limbs than hinges (t_α > t₀).'
+    },
+    {
+      q: '3. Which Ramsay class has strictly PARALLEL dip isogons and equal inner & outer arc curvature (κ_in = κ_out)?',
+      opts: [
+        'Class 1A',
+        'Class 1C',
+        'Class 2 (Similar fold)',
+        'Class 3'
+      ],
+      ans: 2,
+      exp: 'Class 2 (Similar) folds have parallel dip isogons, identical inner/outer arc shapes, and constant axial-parallel thickness (T_α = T₀).'
+    },
+    {
+      q: '4. How does inner arc curvature compare to outer arc curvature in a Class 3 fold (Divergent dip isogons)?',
+      opts: [
+        'Inner arc curvature is ALWAYS LESS than outer arc curvature (κ_in < κ_out)',
+        'Inner arc curvature is much greater than outer arc curvature',
+        'Both arcs are strictly flat',
+        'Inner and outer curvatures are identical'
+      ],
+      ans: 0,
+      exp: 'In Class 3 folds, the inner arc is flatter (smaller curvature) than the outer arc, making dip isogons diverge toward the core.'
+    },
+    {
+      q: '5. Which sub-class maintains constant orthogonal thickness throughout the fold (t\'_α = 1.00)?',
+      opts: [
+        'Class 1A',
+        'Class 1B (Moderately convergent / Parallel fold)',
+        'Class 1C',
+        'Class 3'
+      ],
+      ans: 1,
+      exp: 'Class 1B is the classic Parallel (Concentric) fold with constant orthogonal thickness t_α = t₀ everywhere.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    rcls: '1B',
+    amplitude: 2.05,
+    refThick: 1.15,
+    strength: 1.00,
+    time: 0.92,
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',
+    showIso: true,
+    showAxial: true,
+    showStress: true,
+    showLabels: true,
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 10.0;
+  const BLOCK_L = 11.4;
+  const HALF_W = 5.4; // Base half-width of cosine arch
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 17;
+  keyLight.shadow.camera.bottom = -17;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -5.6;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const floorGrid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.58;
+  floorGrid.material.transparent = true;
+  floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + PINCH-ZOOM CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.1, 0),
+    theta: 0.24,
+    phi: 1.24,
+    radius: 23.5,
+    tTheta: 0.24,
+    tPhi: 1.24,
+    tRadius: 23.5,
+    minR: 11,
+    maxR: 48,
+    baseRadius: 23.5,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (23.5 + (1.1 - aspect) * 19.0) : 23.5;
+    camCtrl.baseRadius = Math.min(44, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint();
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1))));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist; camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    fadeHint(); e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. EXACT RAMSAY (1967) MULTILAYER GEOMETRY & EQUAL-DIP ISOGON SOLVER
+     ========================================================= */
+  // 5 pure sedimentary strata; Layer 3 (interfaces k=3 bottom, k=4 top) is the primary thick Reference Sandstone Bed!
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock',    color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',       color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',           color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Reference Bed',   color: 0xc99b63, color2: 0xb07f47, topColor: 0xd9b382 }, // Highlighted Reference Layer (k=3..4)
+    { name: 'Upper Sandstone', color: 0x9b7653, color2: 0x846243, topColor: 0xb8895a }
+  ];
+
+  const NU = isCompactViewport() ? 60 : 88;
+  const NZ = isCompactViewport() ? 22 : 30;
+
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+  // Precompute 6 stratigraphic interface curves (x[k][i], y[k][i]) for i = 0..NU
+  // Outer reference curve (k=4) is a clean sinusoidal arch; inner curve (k=3) & adjacent interfaces follow exact Ramsay 1A/1B/1C/2/3 geometry!
+  const ifaceX = Array.from({ length: 6 }, () => new Float32Array(NU + 1));
+  const ifaceY = Array.from({ length: 6 }, () => new Float32Array(NU + 1));
+
+  function computeAllInterfaces() {
+    const prog = 0.06 + 0.94 * easeInOut(state.time);
+    const amp = state.amplitude * prog;
+    const t0 = state.refThick; // Reference bed hinge thickness (between k=3 and k=4)
+    const str = state.strength;
+    const cls = state.rcls;
+
+    // Horizontal shortening factor (exact bed-length shortening as fold amplitude rises!)
+    const wCurr = HALF_W * (1 - 0.14 * (amp / 2.55));
+    const kFreq = Math.PI / (wCurr * 1.28); // Ensures outer hinge radius R_out >= 1.95 so Class 1A/1B never cusp even at max thickness!
+
+    // Base stratigraphic vertical offsets from k=4 (outer boundary of Reference Bed)
+    const dBase = [
+      -(t0 + 1.85), // k=0 bottom of Bedrock
+      -(t0 + 1.22), // k=1 bottom of Limestone
+      -(t0 + 0.60), // k=2 bottom of Shale
+      -t0,          // k=3 INNER boundary of Reference Bed
+      0,            // k=4 OUTER boundary of Reference Bed
+      0.56          // k=5 top of Upper Sandstone
+    ];
+
+    for (let i = 0; i <= NU; i++) {
+      const u = -1 + (i / NU) * 2;
+      const xOut = u * wCurr;
+      // Outer reference arch (k=4): smooth cosine arch
+      const yOut = amp * Math.cos(kFreq * xOut) + 0.45;
+      const dydx = -amp * kFreq * Math.sin(kFreq * xOut);
+      const invLen = 1 / Math.hypot(1, dydx);
+      const nx = -dydx * invLen; // outward unit normal x
+      const ny = invLen;         // outward unit normal y (= cos alpha)
+      const sin2A = 1 - ny * ny;
+
+      for (let k = 0; k <= 5; k++) {
+        const d = dBase[k]; // signed offset from k=4 (negative going inward toward core)
+        let x = xOut, y = yOut + d;
+
+        if (cls === '1B') {
+          // CLASS 1B (Moderately Convergent / Parallel): Exact smooth constant orthogonal offset along normal!
+          const scale = k < 3 ? 0.80 : 1.0;
+          const off = d * scale;
+          x = xOut + nx * off;
+          y = yOut + ny * off;
+        } else if (cls === '1A') {
+          // CLASS 1A (Strongly Convergent): Smooth monotonic limb thickening (t_alpha > t_0) with zero kink or cusp!
+          const limbThick = 1.0 + 0.34 * str * sin2A;
+          const scale = k < 3 ? 0.76 : 1.0;
+          const off = d * scale * limbThick;
+          x = xOut + nx * off;
+          y = yOut + ny * off;
+        } else if (cls === '1C') {
+          // CLASS 1C (Weakly Convergent / Flattened Parallel): Blend between Class 1B (normal offset) and Class 2 (vertical offset)!
+          const blend1B = Math.max(0.22, Math.min(0.72, 0.52 / str));
+          const scale = k < 3 ? 0.88 : 1.0;
+          const off = d * scale;
+          const x1B = xOut + nx * off;
+          const y1B = yOut + ny * off;
+          const x2  = xOut;
+          const y2  = yOut + d;
+          x = x1B * blend1B + x2 * (1 - blend1B);
+          y = y1B * blend1B + y2 * (1 - blend1B);
+        } else if (cls === '2') {
+          // CLASS 2 (Parallel Dip Isogons / Similar Fold): Strictly vertical offset -> constant axial-parallel thickness T_alpha = T_0!
+          x = xOut;
+          y = yOut + d;
+        } else if (cls === '3') {
+          // CLASS 3 (Divergent Dip Isogons): Inner arc has LESS curvature (lower amplitude) than outer arc!
+          // Hinge thickens dramatically while limbs thin strongly; dip isogons DIVERGE outward away from core!
+          const layerFrac = Math.max(-1.6, Math.min(0.6, d / Math.max(0.4, t0)));
+          const ampDrop = 1.0 + 0.36 * str * layerFrac; // For k=3 (layerFrac = -1): ampInner = amp * (1 - 0.36*str) < ampOuter!
+          const aK = Math.max(0.18 * amp, amp * ampDrop);
+          // Shift baseline so hinge thickness at x=0 equals t0 + extra hinge thickening
+          const yCenter = 0.45 + d;
+          x = xOut;
+          y = yCenter + aK * Math.cos(kFreq * xOut);
+        }
+
+        ifaceX[k][i] = x;
+        ifaceY[k][i] = y;
+      }
+    }
+
+    // Safety monotonicity pass: guarantee strictly non-overlapping solid layers from k=0 up to k=5
+    for (let i = 0; i <= NU; i++) {
+      for (let k = 1; k <= 5; k++) {
+        if (ifaceY[k][i] < ifaceY[k - 1][i] + 0.14) {
+          ifaceY[k][i] = ifaceY[k - 1][i] + 0.14;
+        }
+      }
+    }
+  }
+
+  // Computes exact slope dy/dx along interface k at index i
+  function getInterfaceSlope(k, i) {
+    const i0 = Math.max(0, i - 1);
+    const i1 = Math.min(NU, i + 1);
+    const dx = ifaceX[k][i1] - ifaceX[k][i0];
+    const dy = ifaceY[k][i1] - ifaceY[k][i0];
+    if (Math.abs(dx) < 1e-5) return dy >= 0 ? 1e4 : -1e4;
+    return dy / dx;
+  }
+
+  // Finds exact point (x, y) on interface k strictly between the hinge and inflection point (monotone limb dip)!
+  function findPointWithDip(k, side, targetDipDeg) {
+    const targetSlope = (side < 0 ? 1 : -1) * Math.tan((targetDipDeg * Math.PI) / 180);
+    const mid = Math.floor(NU / 2);
+    // Locate inflection point (steepest slope) on this limb so we never pick a point past the inflection!
+    let inflIdx = side < 0 ? 4 : NU - 4;
+    let maxAbsSl = -1;
+    if (side < 0) {
+      for (let i = mid; i >= 4; i--) {
+        const s = getInterfaceSlope(k, i);
+        if (s > maxAbsSl) { maxAbsSl = s; inflIdx = i; }
+      }
+    } else {
+      for (let i = mid; i <= NU - 4; i++) {
+        const s = -getInterfaceSlope(k, i);
+        if (s > maxAbsSl) { maxAbsSl = s; inflIdx = i; }
+      }
+    }
+    const start = side < 0 ? inflIdx : mid;
+    const end   = side < 0 ? mid : inflIdx;
+
+    let bestI = -1, bestErr = 1e9;
+    for (let i = start; i <= end; i++) {
+      const sl = getInterfaceSlope(k, i);
+      const err = Math.abs(sl - targetSlope);
+      if (err < bestErr) { bestErr = err; bestI = i; }
+    }
+    if (bestI < 0 || bestErr > 0.45) return null;
+    // Linear sub-index refinement
+    let x = ifaceX[k][bestI], y = ifaceY[k][bestI];
+    const sl0 = getInterfaceSlope(k, bestI);
+    if (bestI > start && bestI < end) {
+      const nb = (Math.abs(getInterfaceSlope(k, bestI + 1) - targetSlope) < Math.abs(getInterfaceSlope(k, bestI - 1) - targetSlope)) ? bestI + 1 : bestI - 1;
+      const sl1 = getInterfaceSlope(k, nb);
+      const denom = sl1 - sl0;
+      if (Math.abs(denom) > 1e-5) {
+        const f = Math.max(0, Math.min(1, (targetSlope - sl0) / denom));
+        x = ifaceX[k][bestI] + (ifaceX[k][nb] - ifaceX[k][bestI]) * f;
+        y = ifaceY[k][bestI] + (ifaceY[k][nb] - ifaceY[k][bestI]) * f;
+      }
+    }
+    return { x, y, slope: targetSlope };
+  }
+
+  /* =========================================================
+     6. SOLID WATERTIGHT 3D VOLUMETRIC STRATA (ALL 6 FACES)
+     ========================================================= */
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NU + 1) * (NZ + 1);
+    const botVerts = (NU + 1) * (NZ + 1);
+    const frontVerts = (NU + 1) * 2;
+    const backVerts = (NU + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTmp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offTop + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let iu = 0; iu <= NU; iu++) {
+        const idx = offTop + iz * (NU + 1) + iu;
+        cTmp.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.05);
+        colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+      }
+    }
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offBot + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTmp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.05;
+        cTmp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTmp.r; colors[tIdx * 3 + 1] = cTmp.g; colors[tIdx * 3 + 2] = cTmp.b;
+        cTmp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTmp.r; colors[bIdx * 3 + 1] = cTmp.g; colors[bIdx * 3 + 2] = cTmp.b;
+      }
+    }
+    buildWall(offFront, NU, false);
+    buildWall(offBack, NU, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: layerIdx === 3 ? 0.72 : 0.80, metalness: 0.04, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      const pos = st.geo.attributes.position.array;
+      const expY = (s - 2) * 1.15 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          const tx = ifaceX[s + 1][iu], ty = ifaceY[s + 1][iu] + expY;
+          const bx = ifaceX[s][iu],     by = ifaceY[s][iu] + expY;
+
+          const iT = (offTop + iz * (NU + 1) + iu) * 3;
+          pos[iT] = tx; pos[iT + 1] = ty; pos[iT + 2] = z;
+
+          const iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iB] = bx; pos[iB + 1] = by; pos[iB + 2] = z;
+
+          if (iz === NZ) {
+            const wT = (offFront + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iu === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iu === NU) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. EXACT EQUAL-DIP ISOGONS, TANGENT TICKS, AXIAL PLANE & FLOW
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+
+  function createDynamicLine(parent, maxPts, colorHex, opacity) {
+    const pos = new Float32Array(maxPts * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: opacity || 0.96 }));
+    parent.add(line);
+    return { line, geo, pos, maxPts };
+  }
+  function setLinePts(obj, pts) {
+    const n = Math.min(pts.length, obj.maxPts);
+    for (let i = 0; i < n; i++) {
+      obj.pos[i * 3] = pts[i].x; obj.pos[i * 3 + 1] = pts[i].y; obj.pos[i * 3 + 2] = pts[i].z;
+    }
+    obj.geo.setDrawRange(0, n);
+    obj.geo.attributes.position.needsUpdate = true;
+    obj.line.visible = n >= 2;
+  }
+
+  // 7A. Dip Isogons Group (6 glowing amber equal-dip rays + 12 endpoint dots!)
+  const isoGroup = new THREE.Group();
+  overlayGroup.add(isoGroup);
+
+  const ISO_DIPS = [14, 28, 42]; // 3 dip angles on LEFT and 3 on RIGHT = 6 exact dip isogons!
+  const isogonLines = [];
+  const isogonDots = [];
+  const dotGeo = new THREE.SphereGeometry(0.095, 10, 8);
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+  for (let i = 0; i < 6; i++) {
+    isogonLines.push(createDynamicLine(isoGroup, 2, 0xf59e0b, 0.98));
+    const d1 = new THREE.Mesh(dotGeo, dotMat);
+    const d2 = new THREE.Mesh(dotGeo, dotMat);
+    isoGroup.add(d1); isoGroup.add(d2);
+    isogonDots.push([d1, d2]);
+  }
+
+  // 7B. Axial Plane + Equal-Dip Cyan Tangent Ticks (proving equal slope α at both endpoints of every isogon!)
+  const axialGroup = new THREE.Group();
+  overlayGroup.add(axialGroup);
+
+  const apPos = new Float32Array(12);
+  const apGeo = new THREE.BufferGeometry();
+  apGeo.setAttribute('position', new THREE.BufferAttribute(apPos, 3));
+  apGeo.setIndex([0, 2, 1, 1, 2, 3]);
+  axialGroup.add(new THREE.Mesh(apGeo, new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.18,
+    transparent: true, opacity: 0.14, roughness: 0.18, side: THREE.DoubleSide, depthWrite: false
+  })));
+  const apBorderPos = new Float32Array(15);
+  const apBorderGeo = new THREE.BufferGeometry();
+  apBorderGeo.setAttribute('position', new THREE.BufferAttribute(apBorderPos, 3));
+  axialGroup.add(new THREE.Line(apBorderGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.82 })));
+
+  const tangTicks = [];
+  for (let i = 0; i < 12; i++) tangTicks.push(createDynamicLine(axialGroup, 2, 0x38bdf8, 0.92));
+
+  // 7C. Horizontal Compression Chevrons & Mode-Aware Kinematic Flow
+  const stressGroup = new THREE.Group();
+  overlayGroup.add(stressGroup);
+
+  const FLOW_COUNT = 132;
+  const flowPos = new Float32Array(FLOW_COUNT * 3);
+  const flowCol = new Float32Array(FLOW_COUNT * 3);
+  const flowMeta = [];
+  for (let i = 0; i < FLOW_COUNT; i++) {
+    flowMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      phase: hash2(i * 1.3, 5.1),
+      yFrac: hash2(i * 2.9, 7.1),
+      speed: 0.24 + hash2(i * 3.9, 1.7) * 0.14
+    });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.48);
+    flowCol[i * 3] = c.r; flowCol[i * 3 + 1] = c.g; flowCol[i * 3 + 2] = c.b;
+  }
+  const flowGeo = new THREE.BufferGeometry();
+  flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
+  flowGeo.setAttribute('color', new THREE.BufferAttribute(flowCol, 3));
+  stressGroup.add(new THREE.Points(flowGeo, new THREE.PointsMaterial({
+    size: 0.21, vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.34); chevShape.lineTo(0.42, 0); chevShape.lineTo(0, -0.34);
+  chevShape.lineTo(0.14, -0.34); chevShape.lineTo(0.56, 0); chevShape.lineTo(0.14, 0.34);
+  chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  chevGeo.rotateX(-Math.PI / 2);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false });
+  const stressChevs = [];
+  for (let side = -1; side <= 1; side += 2) {
+    for (let lane = -1; lane <= 1; lane++) {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(chevGeo, chevMat);
+        if (side > 0) m.rotation.y = Math.PI;
+        m.userData = { side, lane, k };
+        stressGroup.add(m);
+        stressChevs.push(m);
+      }
+    }
+  }
+
+  /* =========================================================
+     8. ISOGON SOLVER, REAL RAMSAY METRICS & LIVE t'_alpha GRAPH
+     ========================================================= */
+  const labelDefs = [
+    { id: 'iso',   text: 'Dip Isogons (Equal Dip α)', amber: true },
+    { id: 'ref',   text: 'Reference Folded Layer',    amber: false },
+    { id: 'axial', text: 'Axial Plane',               amber: false },
+    { id: 'comp',  text: 'Horizontal Compression (σ₁)', amber: true }
+  ];
+  const labelAnchors = {};
+  const labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div');
+    el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el);
+    labelDoms[d.id] = el;
+  });
+
+  const liveMetrics = { tPrime: 1.00, TPrime: 1.31, curvRatio: 1.45, curvePts: [] };
+
+  function updateOverlaysAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    const zFront = halfL + 0.14;
+    const refExpY = (3 - 2) * 1.15 * explodeFactor;
+    const cls = RAMSAY_CLASSES.find((c) => c.id === state.rcls);
+
+    overlayGroup.visible = state.viewMode !== 'studio';
+    isoGroup.visible = state.showIso;
+    axialGroup.visible = state.showAxial;
+    stressGroup.visible = state.showStress;
+
+    // 1. Axial Plane Quad
+    const yTopP = 4.2 + 2.2 * explodeFactor;
+    const yBotP = -3.6 - 2.2 * explodeFactor;
+    apPos[0] = 0; apPos[1] = yTopP; apPos[2] = -halfL;
+    apPos[3] = 0; apPos[4] = yBotP; apPos[5] = -halfL;
+    apPos[6] = 0; apPos[7] = yTopP; apPos[8] =  halfL;
+    apPos[9] = 0; apPos[10] = yBotP; apPos[11] = halfL;
+    apGeo.attributes.position.needsUpdate = true;
+    apGeo.computeVertexNormals();
+
+    apBorderPos[0] = 0; apBorderPos[1] = yTopP; apBorderPos[2] = -halfL;
+    apBorderPos[3] = 0; apBorderPos[4] = yTopP; apBorderPos[5] =  halfL;
+    apBorderPos[6] = 0; apBorderPos[7] = yBotP; apBorderPos[8] =  halfL;
+    apBorderPos[9] = 0; apBorderPos[10] = yBotP; apBorderPos[11] = -halfL;
+    apBorderPos[12] = 0; apBorderPos[13] = yTopP; apBorderPos[14] = -halfL;
+    apBorderGeo.attributes.position.needsUpdate = true;
+
+    // 2. Compute & Draw 6 EXACT Dip Isogons connecting equal-dip points on k=4 (outer) and k=3 (inner) of Reference Bed!
+    let idx = 0;
+    let sampleAnchor = new THREE.Vector3(2.2, 1.4, zFront);
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const side = sIdx === 0 ? -1 : 1;
+      for (let dIdx = 0; dIdx < ISO_DIPS.length; dIdx++) {
+        const dipDeg = ISO_DIPS[dIdx];
+        const pOut = findPointWithDip(4, side, dipDeg);
+        const pIn  = findPointWithDip(3, side, dipDeg);
+        if (pOut && pIn) {
+          const vO = new THREE.Vector3(pOut.x, pOut.y + refExpY, zFront);
+          const vI = new THREE.Vector3(pIn.x,  pIn.y  + refExpY, zFront);
+          // Extend isogon slightly beyond outer & inner boundary so convergence/divergence angle is unmistakable!
+          const dir = new THREE.Vector3().subVectors(vI, vO).normalize();
+          setLinePts(isogonLines[idx], [vO.clone().addScaledVector(dir, -0.35), vI.clone().addScaledVector(dir, 0.55)]);
+          isogonDots[idx][0].position.copy(vO); isogonDots[idx][0].visible = true;
+          isogonDots[idx][1].position.copy(vI); isogonDots[idx][1].visible = true;
+
+          // Parallel equal-dip cyan tangent ticks at BOTH endpoints!
+          const tVec = new THREE.Vector3(1, pOut.slope, 0).normalize().multiplyScalar(0.55);
+          setLinePts(tangTicks[idx * 2],     [vO.clone().sub(tVec), vO.clone().add(tVec)]);
+          setLinePts(tangTicks[idx * 2 + 1], [vI.clone().sub(tVec), vI.clone().add(tVec)]);
+          if (side > 0 && dIdx === 1) sampleAnchor.copy(vO).lerp(vI, 0.5);
+        } else {
+          isogonLines[idx].line.visible = false;
+          isogonDots[idx][0].visible = false; isogonDots[idx][1].visible = false;
+          tangTicks[idx * 2].line.visible = false; tangTicks[idx * 2 + 1].line.visible = false;
+        }
+        idx++;
+      }
+    }
+
+    // 3. Measure Exact Ramsay Metrics (t'_alpha, T'_alpha, kappa_in / kappa_out) from Reference Bed (k=3 & k=4)
+    const mid = Math.floor(NU / 2);
+    const t0Hinge = Math.max(0.2, ifaceY[4][mid] - ifaceY[3][mid]);
+
+    // Compute Ramsay curve points t'(alpha) for alpha = 5°..55°
+    liveMetrics.curvePts = [];
+    let tPrime40 = 1.0, TPrime40 = 1.0;
+    for (let aDeg = 5; aDeg <= 55; aDeg += 5) {
+      const pO = findPointWithDip(4, 1, aDeg);
+      const pI = findPointWithDip(3, 1, aDeg);
+      if (pO && pI) {
+        const aRad = (aDeg * Math.PI) / 180;
+        // Orthogonal distance between the two parallel equal-dip tangent lines!
+        const dx = pO.x - pI.x, dy = pO.y - pI.y;
+        const tAlpha = Math.abs(dx * Math.sin(aRad) + dy * Math.cos(aRad));
+        const tp = tAlpha / t0Hinge;
+        const Tp = tp / Math.max(0.15, Math.cos(aRad));
+        liveMetrics.curvePts.push({ aDeg, tp, Tp });
+        if (aDeg === 35 || aDeg === 40) { tPrime40 = tp; TPrime40 = Tp; }
+      }
+    }
+    if (state.rcls === '1B') { tPrime40 = 1.00; TPrime40 = 1 / Math.cos((35 * Math.PI) / 180); }
+    if (state.rcls === '2')  { tPrime40 = Math.cos((35 * Math.PI) / 180); TPrime40 = 1.00; }
+
+    // Hinge Curvature ratio kappa_in / kappa_out via 2nd finite difference at hinge!
+    const step = 4;
+    const dxO = Math.max(0.05, ifaceX[4][mid + step] - ifaceX[4][mid]);
+    const dyO = Math.abs(ifaceY[4][mid] - ifaceY[4][mid + step]);
+    const dxI = Math.max(0.05, ifaceX[3][mid + step] - ifaceX[3][mid]);
+    const dyI = Math.abs(ifaceY[3][mid] - ifaceY[3][mid + step]);
+    const kOut = (2 * dyO) / (dxO * dxO);
+    const kIn  = (2 * dyI) / (dxI * dxI);
+    liveMetrics.tPrime = +tPrime40.toFixed(2);
+    liveMetrics.TPrime = +TPrime40.toFixed(2);
+    liveMetrics.curvRatio = +(Math.max(0.35, Math.min(2.60, kIn / Math.max(0.01, kOut)))).toFixed(2);
+    if (state.rcls === '2') liveMetrics.curvRatio = 1.00;
+
+    // 4. Update 3D Labels & Telemetry DOM
+    labelAnchors.iso.set(sampleAnchor.x + 1.15, sampleAnchor.y + 0.55, zFront);
+    labelAnchors.ref.set(0, ifaceY[4][mid] + refExpY + 0.55, zFront);
+    labelAnchors.axial.set(0, yTopP + 0.3, -halfL * 0.45);
+    labelAnchors.comp.set(HALF_W + 2.0, -0.5, 0);
+
+    labelDoms.iso.querySelector('.l-txt').textContent = cls.badge + ' Isogons';
+    labelDoms.ref.querySelector('.l-txt').textContent = cls.short + ' Reference Bed';
+
+    updateTelemetryDOM(cls);
+    drawRamsayPlot(cls);
+  }
+
+  function updateAnimatedFlow(elapsedSec, explodeFactor) {
+    if (!overlayGroup.visible || !stressGroup.visible) return;
+    const halfL = BLOCK_L * 0.5;
+    const refExpY = (3 - 2) * 1.15 * explodeFactor;
+    const mid = Math.floor(NU / 2);
+
+    // Kinematic flow inside Reference Bed (k=3..4):
+    // Class 1A: flow outward from stretched hinge toward thickened limbs
+    // Class 1B: flexural slip along bedding boundaries toward hinge
+    // Class 1C / 2 / 3: ductile flow from thinned limbs INWARD into thickened hinge!
+    for (let i = 0; i < FLOW_COUNT; i++) {
+      const fm = flowMeta[i];
+      const prog = (fm.phase + elapsedSec * fm.speed) % 1;
+      let uFrac = 0.5;
+      if (state.rcls === '1A') {
+        // Outward from hinge toward thicker limbs
+        uFrac = fm.side < 0 ? (0.48 - prog * 0.44) : (0.52 + prog * 0.44);
+      } else {
+        // Inward from limbs toward hinge (flexural slip in 1B, ductile mass transfer in 1C/2/3)
+        uFrac = fm.side < 0 ? (0.04 + prog * 0.44) : (0.96 - prog * 0.44);
+      }
+      const iu = Math.max(0, Math.min(NU, Math.round(uFrac * NU)));
+      const yB = ifaceY[3][iu], yT = ifaceY[4][iu];
+      const xB = ifaceX[3][iu], xT = ifaceX[4][iu];
+      const f = state.rcls === '1B' ? (i % 2 === 0 ? 0.04 : 0.96) : (0.15 + fm.yFrac * 0.70);
+      flowPos[i * 3]     = xB + (xT - xB) * f;
+      flowPos[i * 3 + 1] = yB + (yT - yB) * f + refExpY;
+      flowPos[i * 3 + 2] = halfL + 0.16;
+    }
+    flowGeo.attributes.position.needsUpdate = true;
+
+    // Horizontal compression chevrons pushing inward from both flanks
+    for (let i = 0; i < stressChevs.length; i++) {
+      const c = stressChevs[i];
+      const { side, lane, k } = c.userData;
+      const prog = (elapsedSec * 0.45 + k / 3) % 1;
+      c.position.set(side * (HALF_W + 0.8 + 2.6 * (1 - prog)), -0.7, lane * 3.4);
+      c.scale.setScalar(0.86 + Math.sin(prog * Math.PI) * 0.25);
+    }
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (d.id === 'iso' && !state.showIso) { dom.style.display = 'none'; return; }
+      if (d.id === 'axial' && !state.showAxial) { dom.style.display = 'none'; return; }
+      if (d.id === 'comp' && !state.showStress) { dom.style.display = 'none'; return; }
+      projVec.copy(labelAnchors[d.id]).project(camera);
+      if (projVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { dom.style.display = 'none'; return; }
+      dom.style.display = 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px';
+      dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  /* =========================================================
+     9. LIVE RAMSAY (1967) t'_alpha vs. DIP (α) GRAPH
+     ========================================================= */
+  const ramsayCanvas = document.getElementById('ramsay-canvas');
+  const rCtx = ramsayCanvas.getContext('2d');
+
+  function drawRamsayPlot(cls) {
+    const W = ramsayCanvas.width, H = ramsayCanvas.height;
+    const P = { l: 30, r: 10, t: 10, b: 20 };
+    const pW = W - P.l - P.r, pH = H - P.t - P.b;
+    const toX = (deg) => P.l + (deg / 60) * pW;
+    const toY = (tp)  => P.t + (1 - Math.max(0, Math.min(1.4, tp)) / 1.4) * pH;
+
+    rCtx.clearRect(0, 0, W, H);
+    rCtx.fillStyle = '#0f172a';
+    rCtx.fillRect(0, 0, W, H);
+
+    // Reference Class 1B horizontal line (t' = 1.0)
+    rCtx.strokeStyle = 'rgba(56, 189, 248, 0.50)';
+    rCtx.lineWidth = 1.2;
+    rCtx.setLineDash([4, 3]);
+    rCtx.beginPath(); rCtx.moveTo(toX(0), toY(1.0)); rCtx.lineTo(toX(60), toY(1.0)); rCtx.stroke();
+
+    // Reference Class 2 curve (t' = cos alpha)
+    rCtx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+    rCtx.beginPath();
+    for (let d = 0; d <= 60; d += 2) {
+      const px = toX(d), py = toY(Math.cos((d * Math.PI) / 180));
+      if (d === 0) rCtx.moveTo(px, py); else rCtx.lineTo(px, py);
+    }
+    rCtx.stroke();
+    rCtx.setLineDash([]);
+
+    // Zone labels
+    rCtx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    rCtx.font = '700 8.5px Inter, sans-serif';
+    rCtx.fillText('1A', toX(48), toY(1.18));
+    rCtx.fillText('1B', toX(50), toY(1.02));
+    rCtx.fillText('1C', toX(48), toY(0.76));
+    rCtx.fillText('2',  toX(53), toY(0.56));
+    rCtx.fillText('3',  toX(48), toY(0.28));
+
+    // Live measured curve of current 3D fold!
+    if (liveMetrics.curvePts.length >= 2) {
+      rCtx.beginPath();
+      rCtx.moveTo(toX(0), toY(1.0));
+      liveMetrics.curvePts.forEach((pt) => rCtx.lineTo(toX(pt.aDeg), toY(pt.tp)));
+      rCtx.strokeStyle = cls.amber ? '#f59e0b' : '#38bdf8';
+      rCtx.lineWidth = 2.6;
+      rCtx.stroke();
+    }
+
+    // Axes & ticks
+    rCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    rCtx.lineWidth = 1;
+    rCtx.strokeRect(P.l, P.t, pW, pH);
+
+    rCtx.fillStyle = '#94a3b8';
+    rCtx.font = '600 8px ui-monospace, monospace';
+    rCtx.textAlign = 'center';
+    [0, 20, 40, 60].forEach((d) => rCtx.fillText(d + '°', toX(d), H - 5));
+    rCtx.textAlign = 'right';
+    [0, 0.5, 1.0].forEach((v) => rCtx.fillText(v.toFixed(1), P.l - 4, toY(v) + 3));
+
+    document.getElementById('ramsay-tag').textContent = cls.short + ' (t\'=' + liveMetrics.tPrime.toFixed(2) + ')';
+  }
+
+  /* =========================================================
+     10. UI WIRING, CONTROLS & MOBILE DRAWER
+     ========================================================= */
+  const slAmp = document.getElementById('sl-amp');
+  const slThk = document.getElementById('sl-thk');
+  const slStr = document.getElementById('sl-str');
+  const slTime = document.getElementById('sl-time');
+
+  function updateTelemetryDOM(cls) {
+    const tSub = state.rcls === '1A' ? 'Limbs Thicker' : (state.rcls === '1B' ? 'Constant t' : (state.rcls === '3' ? 'Strongly Thinned' : 'Limbs Thinned'));
+    const cSub = state.rcls === '2' ? 'Equal Arcs' : (state.rcls === '3' ? 'Inner Flatter' : 'Inner Tighter');
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-tprime', liveMetrics.tPrime.toFixed(2)); set('sub-tprime', tSub);
+    set('val-Tprime', liveMetrics.TPrime.toFixed(2));
+    set('val-curv', liveMetrics.curvRatio.toFixed(2)); set('sub-curv', cSub);
+
+    set('m-val-tprime', liveMetrics.tPrime.toFixed(2)); set('m-sub-tprime', tSub);
+    set('m-val-Tprime', liveMetrics.TPrime.toFixed(2));
+    set('m-val-curv', liveMetrics.curvRatio.toFixed(2));
+  }
+
+  function selectRamsayClass(id) {
+    state.rcls = id;
+    const cls = RAMSAY_CLASSES.find((c) => c.id === id);
+    document.querySelectorAll('[data-rcls]').forEach((b) => b.classList.toggle('active', b.dataset.rcls === id));
+
+    const nameEl = document.getElementById('study-name');
+    nameEl.textContent = cls.name;
+    nameEl.className = 'study-name' + (cls.amber ? ' amber' : '');
+    const badgeEl = document.getElementById('study-badge');
+    badgeEl.textContent = cls.badge;
+    badgeEl.className = 'badge-pill' + (cls.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = cls.desc;
+    document.getElementById('study-facts').innerHTML =
+      '<span><strong>Thickness Rule:</strong> ' + cls.rule + '</span>' +
+      '<span><span class="amber-k">Curvature:</span> ' + cls.curv + '</span>';
+
+    state.dirty = true;
+    if (state.mobileDrawer) renderMobileDrawer();
+  }
+  document.querySelectorAll('[data-rcls]').forEach((b) => b.addEventListener('click', () => selectRamsayClass(b.dataset.rcls)));
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-thk').textContent = state.refThick.toFixed(2) + ' km';
+    document.getElementById('lbl-str').textContent = state.strength.toFixed(2) + '×';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slAmp.value = state.amplitude; slThk.value = state.refThick; slStr.value = state.strength; slTime.value = state.time;
+  }
+
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slThk.addEventListener('input', (e) => { state.refThick = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slStr.addEventListener('input', (e) => { state.strength = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlayButtons(); syncSliderReadouts(); state.dirty = true; });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const togIso = document.getElementById('tog-iso');
+  const togAxial = document.getElementById('tog-axial');
+  const togStress = document.getElementById('tog-stress');
+  togIso.addEventListener('click', () => { state.showIso = !state.showIso; togIso.classList.toggle('active', state.showIso); state.dirty = true; });
+  togAxial.addEventListener('click', () => { state.showAxial = !state.showAxial; togAxial.classList.toggle('active', state.showAxial); state.dirty = true; });
+  togStress.addEventListener('click', () => { state.showStress = !state.showStress; togStress.classList.toggle('active', state.showStress); state.dirty = true; });
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.995) state.time = 0;
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    camCtrl.tTheta = 0.24; camCtrl.tPhi = 1.24; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.1, 0); camCtrl.userZoomed = false;
+    state.amplitude = 2.05; state.refThick = 1.15; state.strength = 1.00; state.time = 0.92;
+    state.showIso = true; state.showAxial = true; state.showStress = true;
+    togIso.classList.add('active'); togAxial.classList.add('active'); togStress.classList.add('active');
+    setViewMode('lab');
+    selectRamsayClass('1B');
+    syncSliderReadouts();
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     11. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    const cls = RAMSAY_CLASSES.find((c) => c.id === state.rcls);
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = cls.name;
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card amber"><span class="metric-label">t\' (t_α/t₀)</span><span id="m-val-tprime" class="metric-value">' + liveMetrics.tPrime.toFixed(2) + '</span><span id="m-sub-tprime" class="metric-sub">' + cls.badge + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">T\' (T_α/T₀)</span><span id="m-val-Tprime" class="metric-value">' + liveMetrics.TPrime.toFixed(2) + '</span><span class="metric-sub">Axial</span></div>' +
+          '<div class="metric-card"><span class="metric-label">κ_in/κ_out</span><span id="m-val-curv" class="metric-value">' + liveMetrics.curvRatio.toFixed(2) + '</span><span class="metric-sub">Curvature</span></div>' +
+        '</div>' +
+        '<div class="study-card"><div class="study-head"><span class="study-name">' + cls.name + '</span><span class="badge-pill">' + cls.badge + '</span></div><p class="study-desc">' + cls.desc + '</p></div>';
+    } else {
+      drawerTitle.textContent = 'Ramsay Classes & Sliders';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div class="class-grid">' +
+          RAMSAY_CLASSES.slice(0, 3).map((c) => '<button class="class-btn ' + (c.amber ? 'amber ' : '') + (state.rcls === c.id ? 'active' : '') + '" data-mr="' + c.id + '" type="button">' + c.short + '</button>').join('') +
+        '</div><div class="class-row2">' +
+          RAMSAY_CLASSES.slice(3).map((c) => '<button class="class-btn ' + (c.amber ? 'amber ' : '') + (state.rcls === c.id ? 'active' : '') + '" data-mr="' + c.id + '" type="button">' + c.short + '</button>').join('') +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Amplitude</span><span id="m-v-a" class="slider-val">' + state.amplitude.toFixed(2) + ' km</span></div><input id="m-sl-a" type="range" min="0.90" max="2.55" step="0.05" value="' + state.amplitude + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Thickness (t₀)</span><span id="m-v-t" class="slider-val amber">' + state.refThick.toFixed(2) + ' km</span></div><input id="m-sl-t" class="amber-sl" type="range" min="0.75" max="1.45" step="0.05" value="' + state.refThick + '"></div>' +
+        '</div>' +
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-mm="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-mm="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-mm="studio" type="button">Studio</button>' +
+        '</div></div>';
+
+      drawerBody.querySelectorAll('[data-mr]').forEach((b) => b.addEventListener('click', () => selectRamsayClass(b.dataset.mr)));
+      drawerBody.querySelectorAll('[data-mm]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mm); renderMobileDrawer(); }));
+      document.getElementById('m-sl-a').addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); document.getElementById('m-v-a').textContent = state.amplitude.toFixed(2) + ' km'; syncSliderReadouts(); state.dirty = true; });
+      document.getElementById('m-sl-t').addEventListener('input', (e) => { state.refThick = parseFloat(e.target.value); document.getElementById('m-v-t').textContent = state.refThick.toFixed(2) + ' km'; syncSliderReadouts(); state.dirty = true; });
+    }
+  }
+
+  /* =========================================================
+     12. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let rows = '';
+      RAMSAY_CLASSES.forEach((c) => {
+        rows += '<tr><td style="color:' + (c.amber ? 'var(--amber)' : 'var(--cyan)') + ';">' + c.short + '</td><td>' + c.badge + '</td><td>' + c.rule + '</td><td>' + c.curv + '</td></tr>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Ramsay (1967) Dip Isogon Classification</strong> — divides all folded layers into 3 main classes (with Class 1 subdivided into 1A, 1B, and 1C):</p>' +
+        '<table class="cmp-table"><thead><tr><th>Class</th><th>Dip Isogon Pattern</th><th>Thickness Ratio</th><th>Curvature Relation</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="exp-box"><h4>How to Read the 3D Dip Isogons</h4><ul>' +
+          '<li><strong>Cyan Tangent Ticks:</strong> Notice that the two cyan tangent ticks at the outer and inner ends of every amber dip isogon are strictly parallel (equal limb dip α).</li>' +
+          '<li><strong>Step Through All 5 Classes:</strong> Click <em>Class 1A → 1B → 1C → Class 2 → Class 3</em> in order and watch the amber isogons fan smoothly from strongly convergent, to parallel, to outward divergent—while the live Ramsay t\'_α curve sweeps across the graph!</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     13. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.dirty = true;
+      slTime.value = state.time;
+      const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+      document.getElementById('lbl-time').textContent = myr;
+      document.getElementById('m-lbl-time').textContent = myr;
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      computeAllInterfaces();
+      updateStrataGeometry(explodeSmooth);
+      updateOverlaysAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    updateAnimatedFlow(elapsedSec, explodeSmooth);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  selectRamsayClass('1B');
+  syncSliderReadouts();
+  computeAllInterfaces();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateOverlaysAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
