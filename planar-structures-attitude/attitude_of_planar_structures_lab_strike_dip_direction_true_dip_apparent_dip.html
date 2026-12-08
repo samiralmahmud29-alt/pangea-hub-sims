@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Attitude of Planar Structures Lab — Strike, Dip Direction, True Dip &amp; Apparent Dip</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    overflow: hidden; overscroll-behavior: none;
+    background: var(--bg-deep); color: var(--text);
+    font-family: var(--font-ui); user-select: none;
+  }
+
+  #app-root {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #gl-canvas:active { cursor: grabbing; }
+
+  #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+
+  .geo-label {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: var(--text); font-size: 11px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  }
+  .geo-label .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0; }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  #orbit-hint {
+    position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%);
+    z-index: 8; pointer-events: none; padding: 5px 12px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 11px; backdrop-filter: blur(8px); transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  #restore-ui-btn {
+    position: absolute; top: 12px; right: 12px; z-index: 30; display: none;
+    align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    background: var(--glass-strong); border: 1px solid var(--border-bright);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  .hud-panel {
+    position: absolute; top: 14px; z-index: 15; width: 322px; max-height: calc(100% - 86px);
+    display: flex; flex-direction: column; background: var(--glass);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48); overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move; background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); flex-shrink: 0; }
+  .panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-subtitle { display: block; font-size: 10.5px; font-weight: 600; color: var(--cyan); margin-top: 1px; }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim); border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body { padding: 11px 12px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.3) transparent; }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text { margin: 0 0 10px; font-size: 11.5px; line-height: 1.44; color: var(--text-dim); }
+
+  .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px; padding: 7px 6px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .metric-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .metric-value { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub { font-size: 9px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .study-card {
+    background: rgba(30, 41, 59, 0.56); border: 1px solid rgba(245, 158, 11, 0.30);
+    border-radius: 10px; padding: 9px 10px; margin-bottom: 10px;
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+  .study-name { font-size: 12.8px; font-weight: 800; color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.42);
+    color: var(--amber); white-space: nowrap; font-family: var(--font-mono);
+  }
+  .study-facts { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 10.5px; color: var(--text-muted); }
+  .study-facts strong { color: var(--text); font-family: var(--font-mono); }
+  .study-facts .cyan-k { color: var(--cyan); font-weight: 700; }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+  .analogy-tip {
+    margin: 6px 0 0; padding: 5px 7px; border-radius: 6px;
+    background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.24);
+    font-size: 10px; line-height: 1.38; color: #e0f2fe;
+  }
+  .copy-btn {
+    border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14);
+    color: var(--amber); font-size: 9.5px; font-weight: 700; border-radius: 6px;
+    padding: 2px 7px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .copy-btn:hover { background: rgba(245, 158, 11, 0.28); }
+
+  .dual-viz {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px;
+  }
+  .mini-viz-card {
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 9px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .mini-viz-title {
+    font-size: 9.2px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--cyan); display: flex; justify-content: space-between;
+  }
+  .mini-viz-card canvas { display: block; width: 100%; height: 112px; border-radius: 6px; }
+  .stereo-wrap {
+    background: rgba(15, 23, 42, 0.68); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px; padding: 8px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px;
+  }
+  #stereo-canvas { display: block; width: 122px; height: 122px; flex-shrink: 0; border-radius: 50%; }
+  .stereo-legend { font-size: 10px; line-height: 1.42; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
+  .stereo-legend .st-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text); }
+  .st-row { display: flex; align-items: center; gap: 5px; }
+  .st-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px; }
+
+  .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .preset-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim); border-radius: 8px; padding: 6px 7px;
+    font-size: 10.3px; font-weight: 600; cursor: pointer; text-align: left;
+    transition: all 0.16s ease; display: flex; flex-direction: column; gap: 1px;
+  }
+  .preset-btn span.sub { font-size: 8.8px; color: var(--text-muted); font-family: var(--font-mono); }
+  .preset-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .preset-btn.active { background: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.65); color: #fef3c7; }
+  .preset-btn.active span.sub { color: var(--amber); }
+
+  .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(15, 23, 42, 0.65); padding: 3px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.18); }
+  .seg-btn { border: none; background: transparent; color: var(--text-dim); font-size: 10.5px; font-weight: 600; padding: 5px 4px; border-radius: 6px; cursor: pointer; transition: all 0.16s ease; }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120; box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer; }
+  input[type="range"].amber-sl::-webkit-slider-thumb { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7); }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 9.8px; color: var(--text-dim); background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 6px; padding: 2px 6px; }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--amber); min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #mobile-topbar { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--glass-strong); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .mobile-title { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn { border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78); color: var(--text-dim); border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+
+  #mobile-drawer { position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%; z-index: 22; display: none; flex-direction: column; background: var(--glass-strong); backdrop-filter: blur(14px); border: 1px solid var(--border-bright); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden; }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  #guide-modal { position: absolute; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); }
+  #guide-modal.open { display: flex; }
+  .modal-card { width: min(740px, 100%); max-height: 88%; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright); border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--amber); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box { background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 9px; padding: 9px 11px; margin-bottom: 10px; }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt { text-align: left; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(15, 23, 42, 0.65); color: var(--text-dim); border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer; }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: PLANAR INFO, TELEMETRY & STEREONET -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">PLANAR STRUCTURES LAB</div>
+          <span class="panel-subtitle">Strike, True Dip (δ) &amp; Apparent Dip (δ_a)</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Planar Attitude Guide &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">The attitude of any <strong>planar rock surface</strong> (bedding, fault, joint, or foliation) is defined by its horizontal <strong>Strike</strong> and steepest downward <strong>True Dip (δ)</strong>—always steeper than any oblique <strong>Apparent Dip (δ_a)</strong>.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card amber">
+          <span class="metric-label">Strike (RHR)</span>
+          <span id="val-strike" class="metric-value">030°</span>
+          <span id="sub-strike" class="metric-sub">Dip → 120°</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label">True Dip (δ)</span>
+          <span id="val-dip" class="metric-value">42°</span>
+          <span id="sub-dip" class="metric-sub">Max Slope</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">App. Dip (δ_a)</span>
+          <span id="val-app" class="metric-value">32.5°</span>
+          <span id="sub-app" class="metric-sub">Cut γ = 45°</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span class="study-name">Field Notation</span>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <span id="study-badge" class="badge-pill">N30°E, 42°SE</span>
+            <button id="btn-copy-planar" class="copy-btn" type="button" title="Copy exact field notation">Copy</button>
+          </div>
+        </div>
+        <div id="study-facts" class="study-facts">
+          <span><span class="amber-k">Right-Hand Rule:</span> <strong>030° / 42°</strong> (Dip Dir <strong>120° SE</strong>)</span>
+          <span><span class="cyan-k">Apparent Dip Rule:</span> <strong>tan(δ_a) = tan(δ)·sin(γ)</strong></span>
+          <span>Water poured on the bed always flows straight down <strong>True Dip</strong>!</span>
+        </div>
+        <div class="analogy-tip"><strong>Easy Picture:</strong> Imagine a tilted roof dipping into a lake—the flat <em>waterline</em> is <strong>Strike</strong>, water runs down <strong>True Dip</strong>, and any diagonal cut shows a gentler <strong>Apparent Dip</strong>.</div>
+      </div>
+
+      <div class="dual-viz">
+        <div class="mini-viz-card">
+          <div class="mini-viz-title"><span>Map View</span><span style="color:var(--amber);">N ↑</span></div>
+          <canvas id="map-canvas" width="136" height="112"></canvas>
+        </div>
+        <div class="mini-viz-card">
+          <div class="mini-viz-title"><span>Block Diagram</span><span style="color:var(--text-muted);">3D Cut</span></div>
+          <canvas id="block-canvas" width="136" height="112"></canvas>
+        </div>
+      </div>
+
+      <div class="stereo-wrap">
+        <canvas id="stereo-canvas" width="122" height="122"></canvas>
+        <div class="stereo-legend">
+          <span class="st-title">Planar Stereonet</span>
+          <span class="st-row"><span class="st-dot" style="background:#f59e0b"></span>Bed Great Circle</span>
+          <span class="st-row"><span class="st-dot" style="background:#38bdf8"></span>Pole to Plane (Normal)</span>
+          <span class="st-row"><span class="st-dot" style="background:#94a3b8"></span>Strike Bearing</span>
+        </div>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: PLANAR CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">PLANAR ATTITUDE CONTROLS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Field Planar Presets</span></div>
+        <div class="preset-grid">
+          <button class="preset-btn active" type="button" data-preset="moderate">Moderate Bed<span class="sub">030° / 42° SE</span></button>
+          <button class="preset-btn" type="button" data-preset="gentle">Gentle Bed<span class="sub">315° / 18° NE</span></button>
+          <button class="preset-btn" type="button" data-preset="steep">Steep Fault Plane<span class="sub">070° / 72° S</span></button>
+          <button class="preset-btn" type="button" data-preset="vertical">Vertical Bed<span class="sub">000° / 90° E</span></button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect 3D Geometry</span></div>
+        <div class="toggle-row">
+          <button id="tog-truedip" class="tog-btn active" type="button">True Dip δ</button>
+          <button id="tog-appdip" class="tog-btn active" type="button">App. Dip Cut</button>
+          <button id="tog-water" class="tog-btn active" type="button">Water/Flow</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Planar Measurements</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Strike Bearing (Waterline, RHR)</span>
+            <span id="lbl-strike" class="slider-val amber">030°</span>
+          </div>
+          <input id="sl-strike" class="amber-sl" type="range" min="0" max="355" step="1" value="30">
+          <span class="slider-help">Rotates horizontal Strike Line; Dip Direction stays 90° clockwise</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Steepest Tilt (True Dip δ)</span>
+            <span id="lbl-dip" class="slider-val amber">42°</span>
+          </div>
+          <input id="sl-dip" class="amber-sl" type="range" min="0" max="90" step="1" value="42">
+          <span class="slider-help">0° = Horizontal strata • 90° = Vertical strata</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Roadcut Angle (γ from Strike)</span>
+            <span id="lbl-cut" class="slider-val">45°</span>
+          </div>
+          <input id="sl-cut" type="range" min="0" max="90" step="1" value="45">
+          <span class="slider-help">Rotates the cyan vertical cut plane from Strike (0° → δ_a=0°; 90° → δ_a=δ)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn" type="button" title="Play / Pause Dip Sweep (Space)">Play</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Angles">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.47" aria-label="Progressive Tilting Scrubber">
+      <span id="lbl-time" class="time-readout">δ = 42°</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title"><span class="lab-badge"></span><span>Planar Structures</span></div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn" type="button">Play</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">δ = 42°</span>
+  </div>
+
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Planar Measurements</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap"><span class="lab-badge"></span><span id="guide-modal-title" class="panel-title">Student Guide — Attitude of Planar Structures</span></div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">Strike, True Dip &amp; Apparent Dip</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  function pad3(n) { const v = ((Math.round(n) % 360) + 360) % 360; return String(v).padStart(3, '0') + '°'; }
+  function compassQuad(az) {
+    const a = ((az % 360) + 360) % 360;
+    if (a < 22.5 || a >= 337.5) return 'N';
+    if (a < 67.5) return 'NE'; if (a < 112.5) return 'E'; if (a < 157.5) return 'SE';
+    if (a < 202.5) return 'S'; if (a < 247.5) return 'SW'; if (a < 292.5) return 'W'; return 'NW';
+  }
+  function formatQuadrant(strikeAz, dipDeg, dipDirAz) {
+    const a = ((Math.round(strikeAz) % 180) + 180) % 180;
+    const sTxt = a === 0 ? 'N-S' : (a === 90 ? 'E-W' : (a < 90 ? 'N' + a + '°E' : 'N' + (180 - a) + '°W'));
+    return sTxt + ', ' + Math.round(dipDeg) + '°' + compassQuad(dipDirAz);
+  }
+
+  const PRESETS = {
+    moderate: { strike: 30,  dip: 42, cut: 45 },
+    gentle:   { strike: 315, dip: 18, cut: 40 },
+    steep:    { strike: 70,  dip: 72, cut: 35 },
+    vertical: { strike: 0,   dip: 90, cut: 45 }
+  };
+
+  const QUIZ_QUESTIONS = [
+    { q: '1. How is the Strike of an inclined planar rock bed defined?', opts: ['The compass bearing of the horizontal line where the inclined bed meets a horizontal plane', 'The steepest downward slope angle', 'The thickness of the bed', 'The angle of an oblique roadcut'], ans: 0, exp: 'Strike is always a horizontal line on the bed—just like the waterline intersecting a tilted rock slab.' },
+    { q: '2. By the Right-Hand Rule (RHR), what is the angle between Strike and Dip Direction?', opts: ['45° counter-clockwise', '90° clockwise from Strike', '180° opposite', '0° parallel'], ans: 1, exp: 'When your right thumb points along RHR Strike, your fingers point 90° clockwise down the Dip Direction.' },
+    { q: '3. If you pour water onto a tilted sandstone bedding surface, which way does it flow?', opts: ['Parallel to Strike', 'Directly down the True Dip Direction (perpendicular to Strike)', 'At 45° to Strike', 'Straight upward'], ans: 1, exp: 'Gravity pulls water down the steepest slope of the plane—which is always the True Dip Direction.' },
+    { q: '4. What is the Apparent Dip (δ_a) seen on a vertical cliff cut strictly PARALLEL to Strike (γ = 0°)?', opts: ['Equal to True Dip (δ)', '0° (appears completely horizontal!)', '90° vertical', 'Half of True Dip'], ans: 1, exp: 'Since tan(δ_a) = tan(δ)·sin(0°) = 0, a cross-section parallel to strike shows horizontal beds (0° apparent dip)!' },
+    { q: '5. On a lower-hemisphere stereonet, what does the Pole to a horizontal bed (δ = 0°) plot at?', opts: ['On the outer rim', 'Directly at the center of the stereonet', 'Outside the circle', 'Along North'], ans: 1, exp: 'A horizontal bed has a vertical normal (plunge 90°), which plots at the exact center of the stereonet.' }
+  ];
+
+  const state = {
+    strike: 30, dip: 42, cutAngle: 45, preset: 'moderate',
+    time: 42 / 90, playing: false, loop: true, speed: 1, autoOrbit: false,
+    viewMode: 'lab', showTrueDip: true, showAppDip: true, showWater: true,
+    showLabels: true, uiHidden: false, mobileDrawer: null, quizTab: 'guide', quizAnswers: {}, dirty: true
+  };
+
+  const BLOCK_W = 8.4, BLOCK_L = 8.4;
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024; keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -18; keyLight.shadow.camera.right = 18;
+  keyLight.shadow.camera.top = 18; keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+  scene.add(new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85));
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2; studioPlane.position.y = -6.2; studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0, 0), theta: 0.68, phi: 1.04, radius: 23.0,
+    tTheta: 0.68, tPhi: 1.04, tRadius: 23.0, minR: 10, maxR: 46, baseRadius: 23.0,
+    userZoomed: false, pointers: new Map(), prevPinch: 0, prevMid: { x: 0, y: 0 },
+    isDragging: false, isPanning: false, lastX: 0, lastY: 0
+  };
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+  function updateCameraTransform(imm) {
+    const k = imm ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sP = Math.sin(camCtrl.phi);
+    camera.position.set(camCtrl.target.x + camCtrl.radius * sP * Math.sin(camCtrl.theta), camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi), camCtrl.target.z + camCtrl.radius * sP * Math.cos(camCtrl.theta));
+    camera.lookAt(camCtrl.target);
+  }
+  function applyAspectAutoFit(w, h) {
+    const asp = w / Math.max(h, 1); camera.aspect = asp; camera.updateProjectionMatrix();
+    camCtrl.baseRadius = Math.min(44, asp < 1.1 ? (23.0 + (1.1 - asp) * 19.0) : 23.0);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+  function panTarget(dx, dy) {
+    const r = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(r, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint(); canvas.setPointerCapture(e.pointerId); camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) { camCtrl.isDragging = true; camCtrl.isPanning = (e.button === 2 || e.shiftKey); camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY; }
+    else if (camCtrl.pointers.size === 2) { const pts = Array.from(camCtrl.pointers.values()); camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 }; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return; camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values()); const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) { camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1)))); camCtrl.userZoomed = true; }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018); camCtrl.prevPinch = dist; camCtrl.prevMid = mid; return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else { camCtrl.tTheta -= dx * 0.0075; camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075)); }
+    }
+  });
+  function endP(e) { camCtrl.pointers.delete(e.pointerId); if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0; if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; } }
+  canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { fadeHint(); e.preventDefault(); camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93))); camCtrl.userZoomed = true; }, { passive: false });
+
+  /* =========================================================
+     EXACT PLANAR BASIS + APPARENT DIP CROSS-SECTION MATH
+     ========================================================= */
+  const basis = {
+    strike: new THREE.Vector3(),
+    dipH: new THREE.Vector3(),
+    dipDown: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    cutH: new THREE.Vector3(),    // Horizontal direction of oblique cross-section cut (angle γ from Strike)
+    appVec: new THREE.Vector3(),  // Unit apparent-dip trace vector inside both the bed AND the vertical cut plane!
+    dipDirAz: 120,
+    appDipDeg: 32.5
+  };
+
+  function computePlanarMath() {
+    const sRad = (state.strike * Math.PI) / 180;
+    const dRad = (state.dip * Math.PI) / 180;
+    const gRad = (state.cutAngle * Math.PI) / 180;
+
+    basis.strike.set(Math.sin(sRad), 0, -Math.cos(sRad)).normalize();
+    basis.dipDirAz = (state.strike + 90) % 360;
+    const ddRad = (basis.dipDirAz * Math.PI) / 180;
+    basis.dipH.set(Math.sin(ddRad), 0, -Math.cos(ddRad)).normalize();
+
+    basis.dipDown.set(Math.cos(dRad) * basis.dipH.x, -Math.sin(dRad), Math.cos(dRad) * basis.dipH.z).normalize();
+    basis.normal.set(Math.sin(dRad) * basis.dipH.x, Math.cos(dRad), Math.sin(dRad) * basis.dipH.z).normalize();
+
+    // Oblique vertical cut plane direction at angle γ clockwise from Strike toward Dip Direction
+    const cutAzRad = sRad + gRad;
+    basis.cutH.set(Math.sin(cutAzRad), 0, -Math.cos(cutAzRad)).normalize();
+
+    // Exact Apparent Dip: tan(δ_a) = tan(δ) * sin(γ)
+    let appRad = 0;
+    if (state.dip >= 89.9) {
+      appRad = state.cutAngle === 0 ? 0 : Math.PI * 0.5;
+    } else {
+      appRad = Math.atan(Math.tan(dRad) * Math.sin(gRad));
+    }
+    basis.appDipDeg = (appRad * 180) / Math.PI;
+    basis.appVec.set(Math.cos(appRad) * basis.cutH.x, -Math.sin(appRad), Math.cos(appRad) * basis.cutH.z).normalize();
+  }
+
+  // 5 Solid Watertight Volumetric Strata
+  const STRATA_DEF = [
+    { color: 0x475569, topColor: 0x475569, thick: 0.72 },
+    { color: 0x9ca3af, topColor: 0x9ca3af, thick: 0.62 },
+    { color: 0x7d6b5d, topColor: 0x7d6b5d, thick: 0.56 },
+    { color: 0xb8895a, topColor: 0xb8895a, thick: 0.56 },
+    { color: 0xc99b63, topColor: 0xd9b382, thick: 0.54 }
+  ];
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+  let cumY = 0;
+  for (let s = STRATA_DEF.length - 1; s >= 0; s--) {
+    const def = STRATA_DEF[s];
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(BLOCK_W, def.thick, BLOCK_L, 4, 1, 4),
+      new THREE.MeshStandardMaterial({ color: s === 4 ? def.topColor : def.color, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide })
+    );
+    m.castShadow = true; m.receiveShadow = true;
+    const baseY = cumY - def.thick * 0.5; cumY -= def.thick;
+    m.userData = { baseY }; strataGroup.add(m); strataMeshes[s] = m;
+  }
+
+  const blockRotMat = new THREE.Matrix4();
+  function updateStrataBlock(exp) {
+    const xAx = basis.dipDown.clone(), yAx = basis.normal.clone();
+    const zAx = new THREE.Vector3().crossVectors(xAx, yAx).normalize();
+    blockRotMat.makeBasis(xAx, yAx, zAx);
+    strataGroup.quaternion.setFromRotationMatrix(blockRotMat);
+    for (let s = 0; s < strataMeshes.length; s++) strataMeshes[s].position.y = strataMeshes[s].userData.baseY + (s - 4) * 0.85 * exp;
+  }
+
+  // Overlays: Water Datum + Compass, True Dip Protractor, Oblique Apparent-Dip Cut Plane & Down-Dip Water Streamlines
+  const overlayGroup = new THREE.Group(); scene.add(overlayGroup);
+  function createLine(parent, maxPts, hex, op) {
+    const pos = new Float32Array(maxPts * 3); const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setDrawRange(0, 0);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: op || 0.96 }));
+    parent.add(line); return { line, geo, pos, maxPts };
+  }
+  function setLine(obj, pts) {
+    const n = Math.min(pts.length, obj.maxPts);
+    for (let i = 0; i < n; i++) { obj.pos[i * 3] = pts[i].x; obj.pos[i * 3 + 1] = pts[i].y; obj.pos[i * 3 + 2] = pts[i].z; }
+    obj.geo.setDrawRange(0, n); obj.geo.attributes.position.needsUpdate = true; obj.line.visible = n >= 2;
+  }
+  function createSector(parent, segs, hex) {
+    const pos = new Float32Array((segs + 2) * 3); const idx = [];
+    for (let i = 1; i <= segs; i++) idx.push(0, i, i + 1);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+    parent.add(mesh); return { mesh, geo, pos, segs, arc: createLine(parent, segs + 1, hex, 0.98) };
+  }
+  function updateSector(sec, o, v1, v2, r) {
+    const p = sec.pos; p[0] = o.x; p[1] = o.y; p[2] = o.z; const pts = [], t = new THREE.Vector3();
+    for (let i = 0; i <= sec.segs; i++) {
+      t.copy(v1).lerp(v2, i / sec.segs).normalize().multiplyScalar(r).add(o);
+      p[(i + 1) * 3] = t.x; p[(i + 1) * 3 + 1] = t.y; p[(i + 1) * 3 + 2] = t.z; pts.push(t.clone());
+    }
+    sec.geo.attributes.position.needsUpdate = true; setLine(sec.arc, pts);
+  }
+
+  // Water Datum & Compass
+  const waterGroup = new THREE.Group(); overlayGroup.add(waterGroup);
+  const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(7.6, 64), new THREE.MeshBasicMaterial({ color: 0x1d7fa8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+  waterDisc.rotation.x = -Math.PI / 2; waterGroup.add(waterDisc);
+  const ringPts = []; for (let i = 0; i <= 64; i++) { const a = (i / 64) * Math.PI * 2; ringPts.push(new THREE.Vector3(Math.cos(a) * 7.6, 0.02, Math.sin(a) * 7.6)); }
+  setLine(createLine(waterGroup, 65, 0x38bdf8, 0.55), ringPts);
+  setLine(createLine(waterGroup, 2, 0xf59e0b, 0.96), [new THREE.Vector3(0, 0.03, -6.2), new THREE.Vector3(0, 0.03, -8.3)]);
+  setLine(createLine(waterGroup, 2, 0x475569, 0.5), [new THREE.Vector3(-7.6, 0.02, 0), new THREE.Vector3(7.6, 0.02, 0)]);
+  setLine(createLine(waterGroup, 2, 0x475569, 0.5), [new THREE.Vector3(0, 0.02, -7.6), new THREE.Vector3(0, 0.02, 7.6)]);
+
+  // Down-dip water flow streamlines on the top bedding surface!
+  const FLOW_N = 100;
+  const fPos = new Float32Array(FLOW_N * 3), fCol = new Float32Array(FLOW_N * 3), fMeta = [];
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+  for (let i = 0; i < FLOW_N; i++) {
+    fMeta.push({ phase: hash2(i * 1.7, 3.1), lat: (hash2(i * 4.1, 8.7) - 0.5) * 6.8, speed: 0.25 + hash2(i * 2.3, 5.9) * 0.14 });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.55);
+    fCol[i * 3] = c.r; fCol[i * 3 + 1] = c.g; fCol[i * 3 + 2] = c.b;
+  }
+  const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3)); fGeo.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+  waterGroup.add(new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 0.20, vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })));
+
+  // True Dip & Strike Protractor
+  const trueDipGroup = new THREE.Group(); overlayGroup.add(trueDipGroup);
+  const strikeRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  const dipRod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 10), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+  trueDipGroup.add(strikeRod); trueDipGroup.add(dipRod);
+  const dipHLine = createLine(trueDipGroup, 2, 0xfbbf24, 0.80);
+  const dipSec = createSector(trueDipGroup, 24, 0xf59e0b);
+
+  // Oblique Vertical Cut Plane & Apparent Dip Protractor (Cyan!)
+  const appDipGroup = new THREE.Group(); overlayGroup.add(appDipGroup);
+  const cutPos = new Float32Array(12); const cutGeo = new THREE.BufferGeometry();
+  cutGeo.setAttribute('position', new THREE.BufferAttribute(cutPos, 3)); cutGeo.setIndex([0, 2, 1, 1, 2, 3]);
+  appDipGroup.add(new THREE.Mesh(cutGeo, new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.18, transparent: true, opacity: 0.14, roughness: 0.18, side: THREE.DoubleSide, depthWrite: false })));
+  const cutBorder = createLine(appDipGroup, 5, 0x38bdf8, 0.72);
+  const appRod = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  appDipGroup.add(appRod);
+  const cutHLine = createLine(appDipGroup, 2, 0x7dd3fc, 0.80);
+  const appSec = createSector(appDipGroup, 24, 0x38bdf8);
+
+  const labelDefs = [
+    { id: 'north',  text: 'N (000°)', amber: true },
+    { id: 'east',   text: 'E (090°)', amber: false },
+    { id: 'south',  text: 'S (180°)', amber: false },
+    { id: 'west',   text: 'W (270°)', amber: false },
+    { id: 'strike', text: 'Strike (030°)', amber: true },
+    { id: 'dip',    text: 'True Dip δ = 42°', amber: true },
+    { id: 'app',    text: 'Apparent Dip δ_a = 32.5°', amber: false }
+  ];
+  const labelAnchors = {}, labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div'); el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el); labelDoms[d.id] = el;
+  });
+
+  const upV = new THREE.Vector3(0, 1, 0);
+  function posRod(mesh, a, b) {
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    mesh.position.copy(mid); mesh.scale.set(1, Math.max(0.01, dir.length()), 1);
+    mesh.quaternion.setFromUnitVectors(upV, dir.normalize());
+  }
+
+  function updateOverlays() {
+    overlayGroup.visible = state.viewMode !== 'studio';
+    trueDipGroup.visible = state.showTrueDip;
+    appDipGroup.visible = state.showAppDip;
+    waterGroup.visible = state.showWater;
+
+    const lift = basis.normal.clone().multiplyScalar(0.08);
+    const sA = basis.strike.clone().multiplyScalar(-5.4).add(lift);
+    const sB = basis.strike.clone().multiplyScalar( 5.4).add(lift);
+    posRod(strikeRod, sA, sB);
+
+    const dEnd = basis.dipDown.clone().multiplyScalar(4.8).add(lift);
+    posRod(dipRod, lift, dEnd);
+    setLine(dipHLine, [lift, basis.dipH.clone().multiplyScalar(4.8).add(lift)]);
+    dipSec.mesh.visible = state.dip >= 2; dipSec.arc.line.visible = state.dip >= 2;
+    if (state.dip >= 2) updateSector(dipSec, lift, basis.dipH, basis.dipDown, 3.5);
+
+    // Oblique Vertical Cross-Section Cut Plane along basis.cutH
+    const cLen = 5.4, yTopC = 2.6, yBotC = -4.2;
+    const p0 = new THREE.Vector3(0, yTopC, 0), p1 = new THREE.Vector3(0, yBotC, 0);
+    const p2 = basis.cutH.clone().multiplyScalar(cLen).setY(yTopC);
+    const p3 = basis.cutH.clone().multiplyScalar(cLen).setY(yBotC);
+    cutPos[0] = p0.x; cutPos[1] = p0.y; cutPos[2] = p0.z;
+    cutPos[3] = p1.x; cutPos[4] = p1.y; cutPos[5] = p1.z;
+    cutPos[6] = p2.x; cutPos[7] = p2.y; cutPos[8] = p2.z;
+    cutPos[9] = p3.x; cutPos[10] = p3.y; cutPos[11] = p3.z;
+    cutGeo.attributes.position.needsUpdate = true; cutGeo.computeVertexNormals();
+    setLine(cutBorder, [p0, p2, p3, p1, p0]);
+
+    const appEnd = basis.appVec.clone().multiplyScalar(4.8).add(lift);
+    posRod(appRod, lift, appEnd);
+    setLine(cutHLine, [lift, basis.cutH.clone().multiplyScalar(4.8).add(lift)]);
+    appSec.mesh.visible = basis.appDipDeg >= 2; appSec.arc.line.visible = basis.appDipDeg >= 2;
+    if (basis.appDipDeg >= 2) updateSector(appSec, lift, basis.cutH, basis.appVec, 3.2);
+
+    labelAnchors.north.set(0, 0.45, -8.5); labelAnchors.east.set(8.4, 0.35, 0); labelAnchors.south.set(0, 0.35, 8.4); labelAnchors.west.set(-8.4, 0.35, 0);
+    labelAnchors.strike.copy(sB).add(new THREE.Vector3(0, 0.45, 0));
+    labelAnchors.dip.copy(basis.dipH).lerp(basis.dipDown, 0.5).normalize().multiplyScalar(4.0).add(lift);
+    labelAnchors.app.copy(basis.cutH).lerp(basis.appVec, 0.5).normalize().multiplyScalar(3.9).add(lift);
+
+    labelDoms.strike.querySelector('.l-txt').textContent = 'Strike Line (' + pad3(state.strike) + ')';
+    labelDoms.dip.querySelector('.l-txt').textContent = 'True Dip δ = ' + state.dip + '° (' + compassQuad(basis.dipDirAz) + ')';
+    labelDoms.app.querySelector('.l-txt').textContent = 'Apparent Dip δ_a = ' + basis.appDipDeg.toFixed(1) + '°';
+
+    const rhr = pad3(state.strike) + ' / ' + state.dip + '°';
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-strike', pad3(state.strike)); set('sub-strike', 'Dip → ' + pad3(basis.dipDirAz));
+    set('val-dip', state.dip + '°');
+    set('val-app', basis.appDipDeg.toFixed(1) + '°'); set('sub-app', 'Cut γ = ' + state.cutAngle + '°');
+    set('m-val-strike', pad3(state.strike)); set('m-val-dip', state.dip + '°'); set('m-val-app', basis.appDipDeg.toFixed(1) + '°');
+
+    document.getElementById('study-badge').textContent = formatQuadrant(state.strike, state.dip, basis.dipDirAz);
+    const poleTrend = (basis.dipDirAz + 180) % 360;
+    const polePlunge = 90 - state.dip;
+    document.getElementById('study-facts').innerHTML =
+      '<span><span class="amber-k">RHR / DipDir:</span> <strong>' + rhr + '</strong> • <strong>' + state.dip + '° → ' + pad3(basis.dipDirAz) + '</strong></span>' +
+      '<span><span class="cyan-k">Apparent Dip (γ=' + state.cutAngle + '°):</span> <strong>' + basis.appDipDeg.toFixed(1) + '°</strong> (≤ ' + state.dip + '°)</span>' +
+      '<span><strong>Pole (β→Tr):</strong> ' + polePlunge + '° → ' + pad3(poleTrend) + '</span>';
+
+    drawStereonet();
+    drawPlanarMapAndBlock();
+  }
+
+  const mCan = document.getElementById('map-canvas'), mCtx = mCan.getContext('2d');
+  const bCan = document.getElementById('block-canvas'), bCtx = bCan.getContext('2d');
+
+  function drawPlanarMapAndBlock() {
+    // --- 1. GEOLOGICAL MAP VIEW (Standard Strike & Dip Symbol) ---
+    const MW = mCan.width, MH = mCan.height, mcx = MW * 0.5, mcy = MH * 0.52;
+    mCtx.clearRect(0, 0, MW, MH);
+    mCtx.fillStyle = '#0f172a'; mCtx.fillRect(0, 0, MW, MH);
+
+    // Outcrop strata bands perpendicular to Dip Direction
+    const sRad = (state.strike * Math.PI) / 180;
+    const ddRad = (basis.dipDirAz * Math.PI) / 180;
+    const sx = Math.sin(sRad), sy = -Math.cos(sRad);
+    const dx = Math.sin(ddRad), dy = -Math.cos(ddRad);
+    const bandCols = ['rgba(71,85,105,0.42)', 'rgba(156,163,175,0.35)', 'rgba(125,107,93,0.42)', 'rgba(184,137,90,0.42)', 'rgba(217,179,130,0.45)'];
+    const bandW = 14 + (1 - state.dip / 90) * 14;
+    for (let b = -2; b <= 2; b++) {
+      const ox = mcx + dx * b * bandW, oy = mcy + dy * b * bandW;
+      mCtx.strokeStyle = bandCols[b + 2]; mCtx.lineWidth = bandW - 1;
+      mCtx.beginPath(); mCtx.moveTo(ox - sx * 90, oy - sy * 90); mCtx.lineTo(ox + sx * 90, oy + sy * 90); mCtx.stroke();
+    }
+
+    // Oblique roadcut trace (cyan dashed)
+    const cutRad = sRad + (state.cutAngle * Math.PI) / 180;
+    const cxC = Math.sin(cutRad), cyC = -Math.cos(cutRad);
+    mCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; mCtx.lineWidth = 1.4; mCtx.setLineDash([3, 3]);
+    mCtx.beginPath(); mCtx.moveTo(mcx - cxC * 42, mcy - cyC * 42); mCtx.lineTo(mcx + cxC * 42, mcy + cyC * 42); mCtx.stroke();
+    mCtx.setLineDash([]);
+
+    // Standard Geological Map Symbol: Horizontal (⊕), Vertical (┼), or Inclined (⊤)
+    mCtx.strokeStyle = '#f59e0b'; mCtx.lineWidth = 2.4;
+    if (state.dip === 0) {
+      mCtx.beginPath(); mCtx.arc(mcx, mcy, 12, 0, Math.PI * 2); mCtx.stroke();
+      mCtx.beginPath(); mCtx.moveTo(mcx - 12, mcy); mCtx.lineTo(mcx + 12, mcy); mCtx.moveTo(mcx, mcy - 12); mCtx.lineTo(mcx, mcy + 12); mCtx.stroke();
+    } else if (state.dip === 90) {
+      mCtx.beginPath(); mCtx.moveTo(mcx - sx * 24, mcy - sy * 24); mCtx.lineTo(mcx + sx * 24, mcy + sy * 24);
+      mCtx.moveTo(mcx - dx * 9, mcy - dy * 9); mCtx.lineTo(mcx + dx * 9, mcy + dy * 9); mCtx.stroke();
+    } else {
+      mCtx.beginPath(); mCtx.moveTo(mcx - sx * 24, mcy - sy * 24); mCtx.lineTo(mcx + sx * 24, mcy + sy * 24);
+      mCtx.moveTo(mcx, mcy); mCtx.lineTo(mcx + dx * 12, mcy + dy * 12); mCtx.stroke();
+    }
+    mCtx.fillStyle = '#fef3c7'; mCtx.font = '700 10px ui-monospace, monospace'; mCtx.textAlign = 'center';
+    mCtx.fillText(state.dip + '°', mcx + dx * 24, mcy + dy * 24 + 3);
+
+    // --- 2. ISOMETRIC BLOCK DIAGRAM (Textbook Cutaway) ---
+    const BW = bCan.width, BH = bCan.height;
+    bCtx.clearRect(0, 0, BW, BH);
+    bCtx.fillStyle = '#0f172a'; bCtx.fillRect(0, 0, BW, BH);
+
+    // Isometric cube vertices: top face (T0..T3), front face (T3,T2,B2,B3), right face (T2,T1,B1,B2)
+    const T0 = { x: 42, y: 14 }, T1 = { x: 118, y: 14 }, T2 = { x: 96, y: 40 }, T3 = { x: 18, y: 40 };
+    const B3 = { x: 18, y: 94 }, B2 = { x: 96, y: 94 }, B1 = { x: 118, y: 66 };
+
+    // Base cube faces
+    bCtx.fillStyle = '#1e293b';
+    bCtx.beginPath(); bCtx.moveTo(T0.x, T0.y); bCtx.lineTo(T1.x, T1.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(T3.x, T3.y); bCtx.closePath(); bCtx.fill();
+    bCtx.fillStyle = '#172235';
+    bCtx.beginPath(); bCtx.moveTo(T3.x, T3.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(B2.x, B2.y); bCtx.lineTo(B3.x, B3.y); bCtx.closePath(); bCtx.fill();
+    bCtx.fillStyle = '#111a2b';
+    bCtx.beginPath(); bCtx.moveTo(T2.x, T2.y); bCtx.lineTo(T1.x, T1.y); bCtx.lineTo(B1.x, B1.y); bCtx.lineTo(B2.x, B2.y); bCtx.closePath(); bCtx.fill();
+
+    // Draw dipping strata bands on front cutaway (True Dip δ) & top map face (Strike)
+    const dipTan = Math.tan((Math.min(82, state.dip) * Math.PI) / 180);
+    const strataHex = ['#475569', '#9ca3af', '#7d6b5d', '#b8895a', '#d9b382'];
+    bCtx.save();
+    bCtx.beginPath(); bCtx.moveTo(T3.x, T3.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(B2.x, B2.y); bCtx.lineTo(B3.x, B3.y); bCtx.closePath(); bCtx.clip();
+    for (let s = 0; s < 5; s++) {
+      const yL = 42 + s * 13 - dipTan * 12;
+      const yR = yL + dipTan * 48;
+      bCtx.fillStyle = strataHex[s];
+      bCtx.beginPath();
+      bCtx.moveTo(T3.x, yL); bCtx.lineTo(T2.x, yR); bCtx.lineTo(T2.x, yR + 12); bCtx.lineTo(T3.x, yL + 12);
+      bCtx.closePath(); bCtx.fill();
+    }
+    bCtx.restore();
+
+    // Strike trace on top face & Dip arrow on front face
+    bCtx.strokeStyle = '#f59e0b'; bCtx.lineWidth = 2;
+    bCtx.beginPath(); bCtx.moveTo(54, 40); bCtx.lineTo(76, 14); bCtx.stroke();
+    bCtx.strokeStyle = '#38bdf8'; bCtx.lineWidth = 1.6;
+    const dropY = Math.min(48, dipTan * 34);
+    bCtx.beginPath(); bCtx.moveTo(54, 40); bCtx.lineTo(54 + 34, 40 + dropY); bCtx.stroke();
+
+    // Cube wireframe edges
+    bCtx.strokeStyle = 'rgba(148,163,184,0.65)'; bCtx.lineWidth = 1;
+    bCtx.beginPath();
+    bCtx.moveTo(T0.x, T0.y); bCtx.lineTo(T1.x, T1.y); bCtx.lineTo(T2.x, T2.y); bCtx.lineTo(T3.x, T3.y); bCtx.closePath();
+    bCtx.moveTo(T3.x, T3.y); bCtx.lineTo(B3.x, B3.y); bCtx.lineTo(B2.x, B2.y); bCtx.lineTo(T2.x, T2.y);
+    bCtx.moveTo(B2.x, B2.y); bCtx.lineTo(B1.x, B1.y); bCtx.lineTo(T1.x, T1.y); bCtx.stroke();
+
+    bCtx.fillStyle = '#fef3c7'; bCtx.font = '700 9px ui-monospace, monospace';
+    bCtx.fillText('δ=' + state.dip + '°', 22, 106);
+    bCtx.fillStyle = '#38bdf8';
+    bCtx.fillText('δa=' + basis.appDipDeg.toFixed(0) + '°', 78, 106);
+  }
+
+  function updateWaterFlow(sec) {
+    if (!overlayGroup.visible || !waterGroup.visible) return;
+    const lift = basis.normal.clone().multiplyScalar(0.10);
+    const p = new THREE.Vector3();
+    const speedScale = 0.25 + (state.dip / 90) * 1.4;
+    for (let i = 0; i < FLOW_N; i++) {
+      const fm = fMeta[i]; const prog = (fm.phase + sec * fm.speed * speedScale) % 1;
+      const along = -3.8 + prog * 7.6;
+      p.copy(lift).addScaledVector(basis.dipDown, along).addScaledVector(basis.strike, fm.lat);
+      fPos[i * 3] = p.x; fPos[i * 3 + 1] = p.y; fPos[i * 3 + 2] = p.z;
+    }
+    fGeo.attributes.position.needsUpdate = true;
+  }
+
+  const pVec = new THREE.Vector3();
+  function updateLabels() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if ((d.id === 'north' || d.id === 'east' || d.id === 'south' || d.id === 'west') && !state.showWater) { dom.style.display = 'none'; return; }
+      if ((d.id === 'strike' || d.id === 'dip') && !state.showTrueDip) { dom.style.display = 'none'; return; }
+      if (d.id === 'app' && !state.showAppDip) { dom.style.display = 'none'; return; }
+      pVec.copy(labelAnchors[d.id]).project(camera);
+      if (pVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (pVec.x * 0.5 + 0.5) * w, y = (-pVec.y * 0.5 + 0.5) * h;
+      dom.style.display = (x < -40 || x > w + 40 || y < -20 || y > h + 20) ? 'none' : 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px'; dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  const sCan = document.getElementById('stereo-canvas'), sCtx = sCan.getContext('2d');
+  function projS(vx, vy, vz, cx, cy, R) { const dn = Math.max(0, -vy); return { x: cx + (vx / (1 + dn)) * R, y: cy + (vz / (1 + dn)) * R }; }
+  function drawStereonet() {
+    const W = sCan.width, H = sCan.height, cx = W * 0.5, cy = H * 0.5, R = W * 0.42;
+    sCtx.clearRect(0, 0, W, H); sCtx.fillStyle = '#0f172a'; sCtx.beginPath(); sCtx.arc(cx, cy, R + 8, 0, Math.PI * 2); sCtx.fill();
+    sCtx.strokeStyle = 'rgba(148,163,184,0.5)'; sCtx.lineWidth = 1.2; sCtx.beginPath(); sCtx.arc(cx, cy, R, 0, Math.PI * 2); sCtx.stroke();
+    sCtx.strokeStyle = 'rgba(148,163,184,0.22)'; sCtx.lineWidth = 1; sCtx.beginPath(); sCtx.moveTo(cx - R, cy); sCtx.lineTo(cx + R, cy); sCtx.moveTo(cx, cy - R); sCtx.lineTo(cx, cy + R); sCtx.stroke();
+    sCtx.fillStyle = '#f59e0b'; sCtx.font = '800 9px Inter, sans-serif'; sCtx.textAlign = 'center'; sCtx.fillText('N', cx, cy - R - 2);
+
+    const p1 = projS(basis.strike.x, 0, basis.strike.z, cx, cy, R), p2 = projS(-basis.strike.x, 0, -basis.strike.z, cx, cy, R);
+    sCtx.strokeStyle = 'rgba(148,163,184,0.55)'; sCtx.setLineDash([3, 3]); sCtx.beginPath(); sCtx.moveTo(p1.x, p1.y); sCtx.lineTo(p2.x, p2.y); sCtx.stroke(); sCtx.setLineDash([]);
+
+    // Great Circle
+    sCtx.beginPath(); const v = new THREE.Vector3();
+    for (let deg = 0; deg <= 180; deg += 4) {
+      const r = (deg * Math.PI) / 180;
+      v.copy(basis.strike).multiplyScalar(Math.cos(r)).addScaledVector(basis.dipDown, Math.sin(r)).normalize();
+      const pt = projS(v.x, v.y, v.z, cx, cy, R);
+      if (deg === 0) sCtx.moveTo(pt.x, pt.y); else sCtx.lineTo(pt.x, pt.y);
+    }
+    sCtx.strokeStyle = '#f59e0b'; sCtx.lineWidth = 2.2; sCtx.stroke();
+
+    // Lower-hemisphere Pole to Plane (-basis.normal)
+    const pole = projS(-basis.normal.x, -basis.normal.y, -basis.normal.z, cx, cy, R);
+    sCtx.beginPath(); sCtx.arc(pole.x, pole.y, 4, 0, Math.PI * 2); sCtx.fillStyle = '#38bdf8'; sCtx.fill();
+    sCtx.strokeStyle = '#ffffff'; sCtx.lineWidth = 1.2; sCtx.stroke();
+  }
+
+  // UI Wiring
+  const slStrike = document.getElementById('sl-strike'), slDip = document.getElementById('sl-dip'), slCut = document.getElementById('sl-cut'), slTime = document.getElementById('sl-time');
+  function syncUI() {
+    document.getElementById('lbl-strike').textContent = pad3(state.strike);
+    document.getElementById('lbl-dip').textContent = state.dip + '°';
+    document.getElementById('lbl-cut').textContent = state.cutAngle + '°';
+    document.getElementById('lbl-time').textContent = 'δ = ' + state.dip + '°';
+    document.getElementById('m-lbl-time').textContent = 'δ = ' + state.dip + '°';
+    slStrike.value = state.strike; slDip.value = state.dip; slCut.value = state.cutAngle; slTime.value = state.time;
+  }
+  const clearP = () => { state.preset = null; document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active')); };
+  function applyPreset(name) {
+    const p = PRESETS[name]; if (!p) return; state.preset = name; state.strike = p.strike; state.dip = p.dip; state.cutAngle = p.cut; state.time = p.dip / 90;
+    state.playing = false; updatePlay(); document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b.dataset.preset === name));
+    syncUI(); state.dirty = true;
+  }
+  document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+  slStrike.addEventListener('input', (e) => { state.strike = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slDip.addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); state.time = state.dip / 90; state.playing = false; updatePlay(); clearP(); syncUI(); state.dirty = true; });
+  slCut.addEventListener('input', (e) => { state.cutAngle = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.dip = Math.round(state.time * 90); state.playing = false; updatePlay(); clearP(); syncUI(); state.dirty = true; });
+
+  function setViewMode(m) { state.viewMode = m; document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === m)); state.dirty = true; }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const t1 = document.getElementById('tog-truedip'), t2 = document.getElementById('tog-appdip'), t3 = document.getElementById('tog-water');
+  t1.addEventListener('click', () => { state.showTrueDip = !state.showTrueDip; t1.classList.toggle('active', state.showTrueDip); state.dirty = true; });
+  t2.addEventListener('click', () => { state.showAppDip = !state.showAppDip; t2.classList.toggle('active', state.showAppDip); state.dirty = true; });
+  t3.addEventListener('click', () => { state.showWater = !state.showWater; t3.classList.toggle('active', state.showWater); state.dirty = true; });
+
+  const bP = document.getElementById('btn-play'), mBP = document.getElementById('m-btn-play');
+  const bL = document.getElementById('btn-loop'), mBL = document.getElementById('m-btn-loop');
+  const bS = document.getElementById('btn-speed'), mBS = document.getElementById('m-btn-speed');
+  const bLb = document.getElementById('btn-labels'), mBLb = document.getElementById('m-btn-labels');
+  const bO = document.getElementById('btn-orbit');
+  function updatePlay() { bP.textContent = mBP.textContent = state.playing ? 'Pause' : 'Play'; bP.classList.toggle('active', state.playing); mBP.classList.toggle('active', state.playing); }
+  function togglePlay() { if (!state.playing && state.time >= 0.995) { state.time = 0; state.dip = 0; } state.playing = !state.playing; updatePlay(); }
+  bP.addEventListener('click', togglePlay); mBP.addEventListener('click', togglePlay);
+  document.getElementById('btn-reset').addEventListener('click', () => { camCtrl.tTheta = 0.68; camCtrl.tPhi = 1.04; camCtrl.tRadius = camCtrl.baseRadius; camCtrl.target.set(0, 0, 0); camCtrl.userZoomed = false; setViewMode('lab'); applyPreset('moderate'); });
+  function togLoop() { state.loop = !state.loop; bL.classList.toggle('active', state.loop); mBL.classList.toggle('active', state.loop); }
+  bL.addEventListener('click', togLoop); mBL.addEventListener('click', togLoop);
+  const SP = [0.5, 1, 2]; function cycSp() { state.speed = SP[(SP.indexOf(state.speed) + 1) % SP.length]; bS.textContent = mBS.textContent = state.speed + '×'; }
+  bS.addEventListener('click', cycSp); mBS.addEventListener('click', cycSp);
+  function togLbl() { state.showLabels = !state.showLabels; bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels); }
+  bLb.addEventListener('click', togLbl); mBLb.addEventListener('click', togLbl); bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels);
+  bO.addEventListener('click', () => { state.autoOrbit = !state.autoOrbit; bO.classList.toggle('active', state.autoOrbit); });
+
+  function setUiHidden(h) { state.uiHidden = h; appRoot.classList.toggle('ui-hidden', h); }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+  window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); togglePlay(); } else if (e.key === 'h' || e.key === 'H') setUiHidden(!state.uiHidden); else if (e.key === 'Escape' && guideModal.classList.contains('open')) closeGuide(); });
+  document.querySelectorAll('[data-collapse]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.textContent = document.getElementById(b.dataset.collapse).classList.toggle('collapsed') ? '+' : '–'; }));
+  document.querySelectorAll('[data-drag-target]').forEach((hd) => {
+    const pn = document.getElementById(hd.dataset.dragTarget); let dr = false, sx = 0, sy = 0, ol = 0, ot = 0;
+    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dr = true; const r = pn.getBoundingClientRect(), rr = appRoot.getBoundingClientRect(); ol = r.left - rr.left; ot = r.top - rr.top; sx = e.clientX; sy = e.clientY; pn.style.left = ol + 'px'; pn.style.top = ot + 'px'; pn.style.right = 'auto'; hd.setPointerCapture(e.pointerId); });
+    hd.addEventListener('pointermove', (e) => { if (!dr) return; pn.style.left = Math.max(8, Math.min(appRoot.clientWidth - pn.offsetWidth - 8, ol + e.clientX - sx)) + 'px'; pn.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, ot + e.clientY - sy)) + 'px'; });
+    hd.addEventListener('pointerup', () => { dr = false; });
+  });
+
+  // Mobile Drawer
+  const mobileDrawer = document.getElementById('mobile-drawer'), drawerTitle = document.getElementById('drawer-title'), drawerBody = document.getElementById('drawer-body');
+  const mBI = document.getElementById('m-btn-info'), mBC = document.getElementById('m-btn-ctrl');
+  function openDr(t) { if (state.mobileDrawer === t) { closeDr(); return; } state.mobileDrawer = t; mBI.classList.toggle('active', t === 'info'); mBC.classList.toggle('active', t === 'controls'); mobileDrawer.classList.add('open'); renderDr(); }
+  function closeDr() { state.mobileDrawer = null; mBI.classList.remove('active'); mBC.classList.remove('active'); mobileDrawer.classList.remove('open'); }
+  mBI.addEventListener('click', () => openDr('info')); mBC.addEventListener('click', () => openDr('controls')); document.getElementById('m-btn-close').addEventListener('click', closeDr);
+  function renderDr() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Planar Notation & Telemetry';
+      drawerBody.innerHTML = '<div class="telemetry-grid"><div class="metric-card amber"><span class="metric-label">Strike</span><span id="m-val-strike" class="metric-value">' + pad3(state.strike) + '</span></div><div class="metric-card amber"><span class="metric-label">True Dip</span><span id="m-val-dip" class="metric-value">' + state.dip + '°</span></div><div class="metric-card"><span class="metric-label">App. Dip</span><span id="m-val-app" class="metric-value">' + basis.appDipDeg.toFixed(1) + '°</span></div></div><div class="study-card"><div class="study-facts"><span><strong>Quadrant:</strong> ' + formatQuadrant(state.strike, state.dip, basis.dipDirAz) + '</span><span><strong>RHR:</strong> ' + pad3(state.strike) + ' / ' + state.dip + '°</span></div></div>';
+    } else {
+      drawerTitle.textContent = 'Strike, Dip & Cut Angle';
+      drawerBody.innerHTML = '<div class="ctrl-section"><div class="slider-row"><div class="slider-top"><span class="slider-name">Strike (RHR)</span><span id="m-s" class="slider-val amber">' + pad3(state.strike) + '</span></div><input id="ms-s" class="amber-sl" type="range" min="0" max="355" step="5" value="' + state.strike + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">True Dip (δ)</span><span id="m-d" class="slider-val amber">' + state.dip + '°</span></div><input id="ms-d" class="amber-sl" type="range" min="0" max="90" step="1" value="' + state.dip + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">Cut Angle (γ)</span><span id="m-c" class="slider-val">' + state.cutAngle + '°</span></div><input id="ms-c" type="range" min="0" max="90" step="5" value="' + state.cutAngle + '"></div></div>';
+      document.getElementById('ms-s').addEventListener('input', (e) => { state.strike = parseInt(e.target.value, 10); document.getElementById('m-s').textContent = pad3(state.strike); syncUI(); state.dirty = true; });
+      document.getElementById('ms-d').addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); document.getElementById('m-d').textContent = state.dip + '°'; syncUI(); state.dirty = true; });
+      document.getElementById('ms-c').addEventListener('input', (e) => { state.cutAngle = parseInt(e.target.value, 10); document.getElementById('m-c').textContent = state.cutAngle + '°'; syncUI(); state.dirty = true; });
+    }
+  }
+
+  // Student Guide & Quiz
+  const guideModal = document.getElementById('guide-modal'), guideBody = document.getElementById('guide-body'), tabGuide = document.getElementById('tab-guide'), tabQuiz = document.getElementById('tab-quiz');
+  function openGuide() { guideModal.classList.add('open'); renderGuide(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide); document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide); guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuide(); }); tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuide(); });
+  function renderGuide() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide'); tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Attitude of Planar Structures</strong> measures the 3D orientation of rock beds, faults, joints, and foliation planes:</p>' +
+        '<table class="cmp-table"><thead><tr><th>Term</th><th>Exact Geological Definition</th></tr></thead><tbody>' +
+          '<tr><td style="color:var(--amber);">Strike</td><td>Compass bearing of the horizontal line where the inclined plane intersects a horizontal datum (water level).</td></tr>' +
+          '<tr><td style="color:var(--amber);">Dip Direction</td><td>Compass direction of steepest descent down the plane—always strictly <strong>90° clockwise</strong> from Right-Hand Rule Strike.</td></tr>' +
+          '<tr><td style="color:var(--amber);">True Dip (δ)</td><td>Maximum angle of downward inclination (0°–90°) measured perpendicular to Strike.</td></tr>' +
+          '<tr><td style="color:var(--cyan);">Apparent Dip (δ_a)</td><td>Smaller dip angle seen on any oblique vertical cross-section at angle γ from Strike: <code>tan(δ_a) = tan(δ)·sin(γ)</code>.</td></tr>' +
+        '</tbody></table>' +
+        '<div class="exp-box"><h4>Try This Experiment</h4><ul><li>Drag the <strong>Oblique Section Angle (γ)</strong> from <code>90°</code> down to <code>0°</code> and watch the cyan Apparent Dip angle shrink from True Dip (δ) all the way to <code>0°</code>!</li></ul></div>';
+    } else {
+      let sc = 0, an = 0; QUIZ_QUESTIONS.forEach((q, i) => { if (state.quizAnswers[i] !== undefined) { an++; if (state.quizAnswers[i] === q.ans) sc++; } });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + an + '/' + QUIZ_QUESTIONS.length + ' • Score: <strong style="color:var(--cyan);">' + sc + '/' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-rq" class="icon-btn" type="button">Reset</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const pk = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((o, oi) => { let c = 'quiz-opt'; if (pk !== undefined) { if (oi === q.ans) c += ' correct'; else if (oi === pk) c += ' wrong'; } html += '<button class="' + c + '" data-qi="' + qi + '" data-oi="' + oi + '" type="button">' + o + '</button>'; });
+        html += '</div>' + (pk !== undefined ? '<div class="quiz-feedback">' + (pk === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>' : '') + '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((b) => b.addEventListener('click', () => { state.quizAnswers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10); renderGuide(); }));
+      document.getElementById('btn-rq').addEventListener('click', () => { state.quizAnswers = {}; renderGuide(); });
+    }
+  }
+
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight; if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2)); renderer.setSize(w, h, false); applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot); handleResize();
+
+  let expSm = 0, lastTs = performance.now(), sec = 0, rafId = null;
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000); lastTs = now; sec += dt;
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) { if (state.loop) state.time = 0.0; else { state.time = 1.0; state.playing = false; updatePlay(); } }
+      state.dip = Math.round(state.time * 90); state.dirty = true; syncUI();
+    }
+    const tExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(tExp - expSm) > 0.002) { expSm += (tExp - expSm) * Math.min(1, dt * 7); state.dirty = true; } else if (expSm !== tExp) { expSm = tExp; state.dirty = true; }
+    if (state.dirty) { computePlanarMath(); updateStrataBlock(expSm); updateOverlays(); state.dirty = false; }
+    updateWaterFlow(sec);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+    updateCameraTransform(false); renderer.render(scene, camera); updateLabels();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } } else { lastTs = performance.now(); if (rafId === null) rafId = requestAnimationFrame(animate); } });
+
+  document.getElementById('btn-copy-planar').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const poleTr = (basis.dipDirAz + 180) % 360;
+    const txt = 'Planar: RHR ' + pad3(state.strike) + '/' + state.dip + '° | Dip/Dir ' + state.dip + '°->' + pad3(basis.dipDirAz) + ' | Quad ' + formatQuadrant(state.strike, state.dip, basis.dipDirAz) + ' | AppDip(γ=' + state.cutAngle + '°)=' + basis.appDipDeg.toFixed(1) + '° | Pole ' + (90 - state.dip) + '°->' + pad3(poleTr);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+    btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+  });
+  computePlanarMath(); syncUI(); updateCameraTransform(true); updateStrataBlock(0); updateOverlays();
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
