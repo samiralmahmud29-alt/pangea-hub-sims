@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fold Trough Geometry Lab — Trough, Trough Point, Trough Line &amp; Trough Plane</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    overflow: hidden; overscroll-behavior: none;
+    background: var(--bg-deep); color: var(--text);
+    font-family: var(--font-ui); user-select: none;
+  }
+
+  #app-root {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #gl-canvas:active { cursor: grabbing; }
+
+  #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+
+  .geo-label {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: var(--text); font-size: 11px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  }
+  .geo-label .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0; }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  #orbit-hint {
+    position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%);
+    z-index: 8; pointer-events: none; padding: 5px 12px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 11px; backdrop-filter: blur(8px); transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  #restore-ui-btn {
+    position: absolute; top: 12px; right: 12px; z-index: 30; display: none;
+    align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    background: var(--glass-strong); border: 1px solid var(--border-bright);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  .hud-panel {
+    position: absolute; top: 14px; z-index: 15; width: 322px; max-height: calc(100% - 86px);
+    display: flex; flex-direction: column; background: var(--glass);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48); overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 320px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move; background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0; }
+  .panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel-subtitle { display: block; font-size: 10.5px; font-weight: 600; color: var(--cyan); margin-top: 1px; }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim); border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body { padding: 11px 12px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.3) transparent; }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text { margin: 0 0 10px; font-size: 11.5px; line-height: 1.44; color: var(--text-dim); }
+
+  .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .metric-card {
+    background: linear-gradient(160deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.84));
+    border: 1px solid rgba(148, 163, 184, 0.20); border-top: 2px solid rgba(56, 189, 248, 0.45);
+    border-radius: 10px; padding: 8px 7px; display: flex; flex-direction: column; gap: 2px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+  .metric-card.amber { border-top-color: rgba(245, 158, 11, 0.65); }
+  .metric-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .metric-value { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub { font-size: 9px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .study-card {
+    background: linear-gradient(150deg, rgba(30, 41, 59, 0.68), rgba(15, 23, 42, 0.82));
+    border: 1px solid rgba(56, 189, 248, 0.26); border-radius: 11px;
+    padding: 10px 11px; margin-bottom: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .study-name { font-size: 13px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap;
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 10.5px; color: var(--text-muted); padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+  .analogy-tip {
+    margin: 7px 0 0; padding: 6px 8px; border-radius: 7px;
+    background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.20);
+    border-left: 3px solid var(--cyan); font-size: 10px; line-height: 1.4; color: #e0f2fe;
+  }
+
+
+  .profile-wrap {
+    background: rgba(15, 23, 42, 0.68); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px; padding: 8px; margin-bottom: 10px;
+  }
+  .profile-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+  .profile-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .profile-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #profile-canvas { display: block; width: 100%; height: 96px; border-radius: 7px; }
+
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px; }
+
+  .elem-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .elem-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim); border-radius: 8px; padding: 7px 8px;
+    font-size: 10.8px; font-weight: 700; cursor: pointer; text-align: center;
+    transition: all 0.16s ease; display: flex; align-items: center; justify-content: center;
+  }
+  .elem-btn.wide { grid-column: span 2; text-align: center; }
+  .elem-btn span.sub { font-size: 8.8px; font-weight: 500; color: var(--text-muted); }
+  .elem-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .elem-btn.active { background: rgba(56, 189, 248, 0.20); border-color: rgba(56, 189, 248, 0.62); color: #e0f2fe; }
+  .elem-btn.active span.sub { color: var(--cyan); }
+  .elem-btn.amber.active { background: rgba(245, 158, 11, 0.20); border-color: rgba(245, 158, 11, 0.65); color: #fef3c7; }
+  .elem-btn.amber.active span.sub { color: var(--amber); }
+
+  .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(15, 23, 42, 0.65); padding: 3px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.18); }
+  .seg-btn { border: none; background: transparent; color: var(--text-dim); font-size: 10.5px; font-weight: 600; padding: 5px 4px; border-radius: 6px; cursor: pointer; transition: all 0.16s ease; }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 6px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120; box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer; }
+  input[type="range"].amber-sl::-webkit-slider-thumb { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7); }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 9.8px; color: var(--text-dim); background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 6px; padding: 2px 6px; }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #mobile-topbar { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--glass-strong); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .mobile-title { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn { border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78); color: var(--text-dim); border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+
+  #mobile-drawer { position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%; z-index: 22; display: none; flex-direction: column; background: var(--glass-strong); backdrop-filter: blur(14px); border: 1px solid var(--border-bright); border-radius: var(--radius); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden; }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  #guide-modal { position: absolute; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px); }
+  #guide-modal.open { display: flex; }
+  .modal-card { width: min(740px, 100%); max-height: 88%; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright); border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 11px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 6px 8px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box { background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 9px; padding: 9px 11px; margin-bottom: 10px; }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt { text-align: left; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(15, 23, 42, 0.65); color: var(--text-dim); border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer; }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: TROUGH INFO, TELEMETRY & 2D PROFILE -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">FOLD TROUGH GEOMETRY</div>
+          <span class="panel-subtitle">Trough, Trough Point, Line &amp; Plane</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="Trough Guide &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text">In a downward-closing synform, the <strong>Trough</strong> is the lowest valley zone. Tilt the fold below 90° to watch the <strong>Trough Plane</strong> (lowest points) separate visibly from the <strong>Axial Plane</strong> (maximum curvature)!</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <span class="metric-label">Trough Depth</span>
+          <span id="val-depth" class="metric-value">2.10 km</span>
+          <span id="sub-depth" class="metric-sub">Lowest Valley</span>
+        </div>
+        <div class="metric-card amber">
+          <span class="metric-label">Trough–Hinge Δ</span>
+          <span id="val-sep" class="metric-value">0.62 km</span>
+          <span id="sub-sep" class="metric-sub">Separated!</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Trough Plunge</span>
+          <span id="val-plunge" class="metric-value">0°</span>
+          <span id="sub-plunge" class="metric-sub">Horizontal</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name amber">All 4 Trough Elements</span>
+          <span id="study-badge" class="badge-pill amber">Synform Valley</span>
+        </div>
+        <p id="study-desc" class="study-desc">Inspect how the lowest points on each bed (Trough Points) link longitudinally into a Trough Line, and vertically across all strata into the Trough Plane.</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Key Rule:</strong> Trough Point has horizontal tangent (dy/dx = 0)</span>
+          <span><span class="amber-k">Tilt Insight:</span> Upright (90°) → Trough = Hinge • Inclined (&lt;90°) → Trough ≠ Hinge!</span>
+        </div>
+        <div class="analogy-tip"><strong>Easy Picture:</strong> Rainwater in a tilted valley always pools at the <strong>Trough Line</strong> (lowest floor), even if the sharpest bend (<strong>Hinge</strong>) sits slightly up one slope!</div>
+      </div>
+
+      <div class="profile-wrap">
+        <div class="profile-head">
+          <span class="profile-title">2D Profile &nbsp;<span style="color:var(--amber);">●</span> Trough &nbsp;<span style="color:var(--cyan);">●</span> Hinge</span>
+          <span id="profile-tag" class="profile-hint">Δx = 0.62 km</span>
+        </div>
+        <canvas id="profile-canvas" width="280" height="96"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: ELEMENT FOCUS & SYNFORM CONTROLS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">TROUGH ELEMENTS &amp; PHYSICS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Spotlight Trough Element</span></div>
+        <div class="elem-grid">
+          <button class="elem-btn wide active" type="button" data-elem="all">All 4 Trough Elements</button>
+          <button class="elem-btn" type="button" data-elem="trough">Fold Trough</button>
+          <button class="elem-btn amber" type="button" data-elem="point">Trough Point</button>
+          <button class="elem-btn amber" type="button" data-elem="line">Trough Line</button>
+          <button class="elem-btn amber" type="button" data-elem="plane">Trough Plane</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Instant Presets</span></div>
+        <div class="segmented" role="group" aria-label="Stage Presets">
+          <button class="seg-btn" type="button" data-preset="upright">Upright (90°)</button>
+          <button class="seg-btn active" type="button" data-preset="inclined">Inclined (68°)</button>
+          <button class="seg-btn" type="button" data-preset="plunging">Plunging</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Compare &amp; Flow</span></div>
+        <div class="toggle-row">
+          <button id="tog-axial" class="tog-btn active" type="button">Compare Axial Plane</button>
+          <button id="tog-flow" class="tog-btn active" type="button">Stress &amp; Gravity Flow</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Synform Geometry Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Valley Tilt (Axial Plane Dip)</span>
+            <span id="lbl-dip" class="slider-val amber">68°</span>
+          </div>
+          <input id="sl-dip" class="amber-sl" type="range" min="52" max="90" step="1" value="68">
+          <span class="slider-help">90° = Trough &amp; Hinge coincide • &lt;85° = Trough Plane separates!</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Valley Depth (Amplitude)</span>
+            <span id="lbl-amp" class="slider-val">2.00 km</span>
+          </div>
+          <input id="sl-amp" type="range" min="0.85" max="2.45" step="0.05" value="2.00">
+          <span class="slider-help">Deepens the synformal trough valley at constant bed length</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Valley Floor Slope (Plunge β)</span>
+            <span id="lbl-plunge" class="slider-val">0°</span>
+          </div>
+          <input id="sl-plunge" type="range" min="0" max="28" step="1" value="0">
+          <span class="slider-help">Tilts the entire Trough Line downward along the valley axis</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Controls">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.92" aria-label="Folding Progress Timeline">
+      <span id="lbl-time" class="time-readout">9.2 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title"><span class="lab-badge"></span><span>Fold Trough Lab</span></div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">9.2 Myr</span>
+  </div>
+
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Trough Info</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap"><span class="lab-badge"></span><span id="guide-modal-title" class="panel-title">Student Guide — Trough, Trough Point, Line &amp; Plane</span></div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">4 Trough Terms &amp; Hinge Comparison</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const ELEM_INFO = {
+    all: {
+      name: 'All 4 Trough Elements', badge: 'Synform Valley', amber: true,
+      desc: 'Inspect how the lowest points on each bed (Trough Points) connect along the valley floor into a Trough Line, and vertically across all strata into the Trough Plane.',
+      rule: 'Trough Point = lowest elevation (horizontal tangent dy/dx = 0)',
+      insight: 'Upright (90°) → Trough = Hinge • Inclined (<90°) → Trough separates from Hinge!'
+    },
+    trough: {
+      name: 'Fold Trough', badge: 'Lowest Valley Region', amber: false,
+      desc: 'The concave-upward lowest region of a synform where both limbs dip inward toward the bottom—the exact geometric opposite of a Fold Crest on an antiform.',
+      rule: 'Inward-dipping concave valley of a synform',
+      insight: 'Surface water and sediment naturally converge down both limbs into the Fold Trough.'
+    },
+    point: {
+      name: 'Trough Point', badge: 'Minimum Elevation (y_min)', amber: true,
+      desc: 'The single lowest point on a folded bed seen in cross-section, where the local tangent to the stratum is strictly horizontal (dy/dx = 0).',
+      rule: 'Geometrically lowest point on a 2D fold profile',
+      insight: 'On an inclined synform, the Trough Point (lowest y) is NOT at the Hinge Point (tightest bend)!'
+    },
+    line: {
+      name: 'Trough Line', badge: 'Valley Axis Along 1 Bed', amber: true,
+      desc: 'The continuous 3D line joining all Trough Points along the bottom of a single folded rock surface—either horizontal (β = 0°) or plunging downward (β > 0°).',
+      rule: 'Locus of all Trough Points on one bedding surface',
+      insight: 'Water flowing down both limbs collects and runs directly along the Trough Line!'
+    },
+    plane: {
+      name: 'Trough Plane (Surface)', badge: 'Joins All Trough Lines', amber: true,
+      desc: 'The continuous 3D geometric surface connecting the Trough Lines of successive folded strata from Upper Sandstone down through Limestone and Bedrock.',
+      rule: 'Surface passing through Trough Lines across all layers',
+      insight: 'Only coincides with the Axial Plane when the synform is strictly upright and symmetric (90°).'
+    }
+  };
+
+  const PRESETS = {
+    upright:  { dip: 90, amp: 2.00, plunge: 0,  time: 0.92 },
+    inclined: { dip: 68, amp: 2.00, plunge: 0,  time: 0.92 },
+    plunging: { dip: 72, amp: 2.05, plunge: 20, time: 0.95 }
+  };
+
+  const QUIZ_QUESTIONS = [
+    { q: '1. What defines a Trough Point on a folded rock layer in cross-section?', opts: ['The geometrically lowest point (minimum elevation) where the tangent is horizontal', 'The highest point of an anticline', 'Always the exact point of maximum curvature', 'The midpoint of a flat horizontal bed'], ans: 0, exp: 'A Trough Point is strictly the lowest elevation (y_min) on a synform profile, where dy/dx = 0.' },
+    { q: '2. How is a Trough Line formed?', opts: ['By connecting all Trough Points longitudinally along a single folded bedding surface', 'By connecting crests of an anticline', 'By drawing a vertical fault', 'By connecting dip isogons'], ans: 0, exp: 'A Trough Line joins all Trough Points along the bottom of one folded stratum.' },
+    { q: '3. What is the Trough Plane (Trough Surface)?', opts: ['The horizontal ground surface', 'The 3D surface connecting the Trough Lines across successive folded rock layers', 'Always identical to a horizontal datum', 'A fracture cutting across the limbs'], ans: 1, exp: 'The Trough Plane passes through the Trough Lines of all successive strata in the synform.' },
+    { q: '4. When do the Trough Plane and Axial Plane SEPARATE from each other?', opts: ['Never—they are always identical', 'Whenever the synform is inclined / asymmetric (Axial Plane Dip < 90°)', 'Only when the fold is flat', 'Only when plunge is 0°'], ans: 1, exp: 'Tilting an asymmetric synform shifts the lowest point (Trough) away from the tightest curvature (Hinge).' },
+    { q: '5. Which fold type has a Trough, Trough Point, Trough Line, and Trough Plane?', opts: ['A downward-closing synform (syncline)', 'An upward-closing antiform only', 'A flat undeformed homocline', 'A vertical strike-slip fault'], ans: 0, exp: 'Trough elements belong to downward-closing synforms (counterparts to Crest elements on antiforms).' }
+  ];
+
+  const state = {
+    elem: 'all', preset: 'inclined', dip: 68, amplitude: 2.00, plunge: 0,
+    time: 0.92, playing: true, loop: true, speed: 1, autoOrbit: false,
+    viewMode: 'lab', showAxial: true, showFlow: true, showLabels: true,
+    uiHidden: false, mobileDrawer: null, quizTab: 'guide', quizAnswers: {}, dirty: true
+  };
+
+  const MAX_MYR = 10.0, L_HALF = 5.45, BLOCK_L = 11.4;
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16); keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024; keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -18; keyLight.shadow.camera.right = 18;
+  keyLight.shadow.camera.top = 18; keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+  scene.add(new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85));
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18); scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2; studioPlane.position.y = -6.0; studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+  const floorGrid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.98; floorGrid.material.transparent = true; floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.0, 0), theta: 0.34, phi: 1.12, radius: 24.5,
+    tTheta: 0.34, tPhi: 1.12, tRadius: 24.5, minR: 11, maxR: 48, baseRadius: 24.5,
+    userZoomed: false, pointers: new Map(), prevPinch: 0, prevMid: { x: 0, y: 0 },
+    isDragging: false, isPanning: false, lastX: 0, lastY: 0
+  };
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+  function updateCameraTransform(imm) {
+    const k = imm ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sP = Math.sin(camCtrl.phi);
+    camera.position.set(camCtrl.target.x + camCtrl.radius * sP * Math.sin(camCtrl.theta), camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi), camCtrl.target.z + camCtrl.radius * sP * Math.cos(camCtrl.theta));
+    camera.lookAt(camCtrl.target);
+  }
+  function applyAspectAutoFit(w, h) {
+    const asp = w / Math.max(h, 1); camera.aspect = asp; camera.updateProjectionMatrix();
+    camCtrl.baseRadius = Math.min(44, asp < 1.1 ? (24.5 + (1.1 - asp) * 19.0) : 24.5);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+  function panTarget(dx, dy) {
+    const r = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(r, -dx); camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint(); canvas.setPointerCapture(e.pointerId); camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) { camCtrl.isDragging = true; camCtrl.isPanning = (e.button === 2 || e.shiftKey); camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY; }
+    else if (camCtrl.pointers.size === 2) { const pts = Array.from(camCtrl.pointers.values()); camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 }; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return; camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values()); const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) { camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1)))); camCtrl.userZoomed = true; }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018); camCtrl.prevPinch = dist; camCtrl.prevMid = mid; return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY; camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else { camCtrl.tTheta -= dx * 0.0075; camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075)); }
+    }
+  });
+  function endP(e) { camCtrl.pointers.delete(e.pointerId); if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0; if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; } }
+  canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { fadeHint(); e.preventDefault(); camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93))); camCtrl.userZoomed = true; }, { passive: false });
+
+  /* =========================================================
+     EXACT BED-LENGTH-CONSERVED SYNFORM SOLVER (TROUGH vs HINGE!)
+     ========================================================= */
+  const IFACE_D = [-1.20, -0.72, -0.24, 0.24, 0.72, 1.20];
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock',    color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',       color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale',           color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Siltstone',       color: 0xb8895a, color2: 0xa3764b, topColor: 0xb8895a },
+    { name: 'Upper Sandstone', color: 0xc99b63, color2: 0xb8895a, topColor: 0xd9b382 }
+  ];
+
+  const NU = isCompactViewport() ? 56 : 80;
+  const NZ = isCompactViewport() ? 22 : 30;
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+  // Smooth kinematic state (damped toward user sliders so every motion is buttery 60fps!)
+  const sm = { dip: state.dip, amp: state.amplitude, plunge: state.plunge };
+
+  function getFoldAngles() {
+    // Keep prog in [0.22, 1.0] so synform always has a clear valley & never collapses to a flat tilted ramp!
+    const prog = 0.22 + 0.78 * easeInOut(state.time);
+    const R = 2.05;
+    const ampNorm = (sm.amp - 0.85) / 1.60;
+    const thetaMax = (0.44 + ampNorm * 0.34) * (Math.PI * 0.5) * prog;
+    // Scale tilt smoothly with folding progress AND keep strictly < 0.85 * thetaMax so Trough Point NEVER jumps to edge!
+    const rawTilt = ((90 - sm.dip) * Math.PI) / 180;
+    const tiltRad = Math.min(rawTilt * prog, thetaMax * 0.86);
+    return { prog, R, thetaMax, tiltRad };
+  }
+
+  // Exact synform (concave-upward U-valley) with conserved bed length L_HALF, tilted smoothly by tiltRad, plus Plunge β!
+  function evalSynformPoint(u, z, k, explodeShift, outVec) {
+    const { R, thetaMax, tiltRad } = getFoldAngles();
+    const sHinge = R * thetaMax;
+    const s = Math.abs(u) * L_HALF;
+    const sgn = u < 0 ? -1 : 1;
+    const dMid = IFACE_D[k];
+
+    let cx = 0, cy = 0, nx = 0, ny = 1;
+    if (s <= sHinge && thetaMax > 1e-4) {
+      const th = s / R;
+      cx = sgn * R * Math.sin(th);
+      cy = R * (1 - Math.cos(th));
+      nx = -sgn * Math.sin(th);
+      ny = Math.cos(th);
+    } else {
+      const sRem = s - sHinge;
+      const xEdge = sgn * R * Math.sin(thetaMax);
+      const yEdge = R * (1 - Math.cos(thetaMax));
+      cx = xEdge + sgn * Math.cos(thetaMax) * sRem;
+      cy = yEdge + Math.sin(thetaMax) * sRem;
+      nx = -sgn * Math.sin(thetaMax);
+      ny = Math.cos(thetaMax);
+    }
+
+    const yRim = R * (1 - Math.cos(thetaMax)) + (L_HALF - sHinge) * Math.sin(thetaMax);
+    const xf = cx + nx * dMid;
+    const yf = cy + ny * dMid - 0.5 * yRim + (explodeShift || 0);
+
+    const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
+    const xTilt = xf * cosT + yf * sinT;
+    const yTilt = -xf * sinT + yf * cosT;
+
+    const plRad = (sm.plunge * Math.PI) / 180;
+    const yPlunge = yTilt - z * Math.tan(plRad) * 0.65;
+
+    outVec.set(xTilt, yPlunge, z);
+    return outVec;
+  }
+
+  // 100% EXACT Analytical Trough Point (dy/dx = 0 occurs strictly at arc angle θ = tiltRad inside the hinge arc!):
+  // Zero discrete grid search, ZERO jumping, 100% smooth C-infinity motion!
+  function findExactTroughPoint(k, z, explodeShift) {
+    const { R, tiltRad } = getFoldAngles();
+    // Because every concentric layer has parallel normal at arc angle θ = tiltRad, the exact horizontal tangent (dy/dx = 0)
+    // sits analytically at s_trough = R * tiltRad -> u_trough = (R * tiltRad) / L_HALF!
+    const uOpt = (R * tiltRad) / L_HALF;
+    return { u: uOpt, pos: evalSynformPoint(uOpt, z, k, explodeShift, new THREE.Vector3()) };
+  }
+
+  // 5 Solid Watertight Volumetric Strata
+  const strataGroup = new THREE.Group(); scene.add(strataGroup);
+  const strataMeshes = [];
+  function createSolidStratum(def, layerIdx) {
+    const topV = (NU + 1) * (NZ + 1), botV = topV, fV = (NU + 1) * 2, bV = fV, lV = (NZ + 1) * 2, rV = lV;
+    const positions = new Float32Array((topV + botV + fV + bV + lV + rV) * 3);
+    const colors = new Float32Array(positions.length);
+    const indices = [];
+    const cTop = new THREE.Color(def.topColor), cS1 = new THREE.Color(def.color), cS2 = new THREE.Color(def.color2), cT = new THREE.Color();
+    const offTop = 0, offBot = topV, offFront = offBot + botV, offBack = offFront + fV, offLeft = offBack + bV, offRight = offLeft + lV;
+
+    for (let iz = 0; iz < NZ; iz++) for (let iu = 0; iu < NU; iu++) { const a = offTop + iz * (NU + 1) + iu, b = a + 1, c = a + (NU + 1), d = c + 1; indices.push(a, c, b, b, c, d); }
+    for (let iz = 0; iz <= NZ; iz++) for (let iu = 0; iu <= NU; iu++) { const idx = offTop + iz * (NU + 1) + iu; cT.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.05); colors[idx * 3] = cT.r; colors[idx * 3 + 1] = cT.g; colors[idx * 3 + 2] = cT.b; }
+    for (let iz = 0; iz < NZ; iz++) for (let iu = 0; iu < NU; iu++) { const a = offBot + iz * (NU + 1) + iu, b = a + 1, c = a + (NU + 1), d = c + 1; indices.push(a, b, c, b, d, c); }
+    for (let i = 0; i < botV; i++) { const idx = offBot + i; cT.copy(cS2).multiplyScalar(0.84); colors[idx * 3] = cT.r; colors[idx * 3 + 1] = cT.g; colors[idx * 3 + 2] = cT.b; }
+
+    function wall(off, segs, flip) {
+      for (let i = 0; i < segs; i++) { const t0 = off + i * 2, b0 = t0 + 1, t1 = off + (i + 1) * 2, b1 = t1 + 1; if (!flip) indices.push(t0, b0, t1, t1, b0, b1); else indices.push(t0, t1, b0, t1, b1, b0); }
+      for (let i = 0; i <= segs; i++) {
+        const ti = off + i * 2, bi = ti + 1, band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.05;
+        cT.copy(cS1).offsetHSL(0, 0, band); colors[ti * 3] = cT.r; colors[ti * 3 + 1] = cT.g; colors[ti * 3 + 2] = cT.b;
+        cT.copy(cS2).offsetHSL(0, 0, band - 0.03); colors[bi * 3] = cT.r; colors[bi * 3 + 1] = cT.g; colors[bi * 3 + 2] = cT.b;
+      }
+    }
+    wall(offFront, NU, false); wall(offBack, NU, true); wall(offLeft, NZ, false); wall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide }));
+    mesh.castShadow = true; mesh.receiveShadow = true; strataGroup.add(mesh);
+    return { geo, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  const pT = new THREE.Vector3(), pB = new THREE.Vector3();
+  function updateStrataGeometry(exp) {
+    const halfL = BLOCK_L * 0.5;
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s], pos = st.geo.attributes.position.array, expS = (s - 2) * 0.95 * exp;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          const u = -1 + (iu / NU) * 2;
+          evalSynformPoint(u, z, s + 1, expS, pT); evalSynformPoint(u, z, s, expS, pB);
+          const iT = (offTop + iz * (NU + 1) + iu) * 3, iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iT] = pT.x; pos[iT + 1] = pT.y; pos[iT + 2] = pT.z;
+          pos[iB] = pB.x; pos[iB + 1] = pB.y; pos[iB + 2] = pB.z;
+          if (iz === NZ) { const w = (offFront + iu * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iz === 0)  { const w = (offBack  + iu * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iu === 0)  { const w = (offLeft  + iz * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+          if (iu === NU) { const w = (offRight + iz * 2) * 3; pos[w] = pT.x; pos[w + 1] = pT.y; pos[w + 2] = pT.z; pos[w + 3] = pB.x; pos[w + 4] = pB.y; pos[w + 5] = pB.z; }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true; st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     TROUGH POINT, TROUGH LINE, TROUGH PLANE & AXIAL PLANE COMPARISON
+     ========================================================= */
+  const overlayGroup = new THREE.Group(); scene.add(overlayGroup);
+  function createPlane(hex, op) {
+    const pos = new Float32Array(12); const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex([0, 2, 1, 1, 2, 3]);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.22, transparent: true, opacity: op, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    overlayGroup.add(mesh);
+    const bPos = new Float32Array(15); const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const border = new THREE.Line(bGeo, new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.90 }));
+    overlayGroup.add(border);
+    return { mesh, geo, pos, border, bGeo, bPos };
+  }
+  function setPlane4(pl, c0, c1, c2, c3) {
+    const p = pl.pos, b = pl.bPos;
+    p[0] = c0.x; p[1] = c0.y; p[2] = c0.z; p[3] = c1.x; p[4] = c1.y; p[5] = c1.z;
+    p[6] = c2.x; p[7] = c2.y; p[8] = c2.z; p[9] = c3.x; p[10] = c3.y; p[11] = c3.z;
+    pl.geo.attributes.position.needsUpdate = true; pl.geo.computeVertexNormals();
+    b[0] = c0.x; b[1] = c0.y; b[2] = c0.z; b[3] = c2.x; b[4] = c2.y; b[5] = c2.z;
+    b[6] = c3.x; b[7] = c3.y; b[8] = c3.z; b[9] = c1.x; b[10] = c1.y; b[11] = c1.z;
+    b[12] = c0.x; b[13] = c0.y; b[14] = c0.z; pl.bGeo.attributes.position.needsUpdate = true;
+  }
+
+  const troughPlane = createPlane(0xf59e0b, 0.22); // Amber Trough Plane (joins all Trough Lines!)
+  const axialPlane  = createPlane(0x38bdf8, 0.14); // Cyan Axial Plane (joins all Hinge Lines!)
+
+  // Trough Line Core Rod (bright amber rod along the bottom of the top Sandstone synform valley!)
+  const troughLineRod = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1, 12), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  overlayGroup.add(troughLineRod);
+  const hingeLineRod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  overlayGroup.add(hingeLineRod);
+
+  // Glowing Trough Points (6 amber spheres on front cutaway face) & Hinge Points (6 cyan spheres)
+  const spGeo = new THREE.SphereGeometry(0.125, 12, 10);
+  const troughSpheres = [], hingeSpheres = [];
+  for (let k = 0; k < 6; k++) {
+    const ts = new THREE.Mesh(spGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    const hs = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    overlayGroup.add(ts); overlayGroup.add(hs);
+    troughSpheres.push(ts); hingeSpheres.push(hs);
+  }
+
+  // Horizontal tangent tick at top Trough Point (proving dy/dx = 0!)
+  const hTickPos = new Float32Array(6); const hTickGeo = new THREE.BufferGeometry();
+  hTickGeo.setAttribute('position', new THREE.BufferAttribute(hTickPos, 3));
+  const horizTick = new THREE.Line(hTickGeo, new THREE.LineBasicMaterial({ color: 0xfef3c7 }));
+  overlayGroup.add(horizTick);
+
+  // Gravity Water Convergence Streamlines + Horizontal Compression Chevrons
+  const flowGroup = new THREE.Group(); overlayGroup.add(flowGroup);
+  const FLOW_N = 130;
+  const fPos = new Float32Array(FLOW_N * 3), fCol = new Float32Array(FLOW_N * 3), fMeta = [];
+  for (let i = 0; i < FLOW_N; i++) {
+    fMeta.push({ side: i % 2 === 0 ? -1 : 1, phase: hash2(i * 1.3, 5.1), zFrac: (hash2(i * 2.7, 9.3) - 0.5) * 0.88, speed: 0.25 + hash2(i * 3.9, 1.7) * 0.14 });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.5);
+    fCol[i * 3] = c.r; fCol[i * 3 + 1] = c.g; fCol[i * 3 + 2] = c.b;
+  }
+  const fGeo = new THREE.BufferGeometry(); fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3)); fGeo.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+  flowGroup.add(new THREE.Points(fGeo, new THREE.PointsMaterial({ size: 0.21, vertexColors: true, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false })));
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.32); chevShape.lineTo(0.40, 0); chevShape.lineTo(0, -0.32);
+  chevShape.lineTo(0.13, -0.32); chevShape.lineTo(0.53, 0); chevShape.lineTo(0.13, 0.32); chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false });
+  const chevs = [];
+  for (let side = -1; side <= 1; side += 2) for (let lane = -1; lane <= 1; lane++) for (let k = 0; k < 3; k++) {
+    const m = new THREE.Mesh(chevGeo, chevMat); if (side > 0) m.rotation.y = Math.PI;
+    m.userData = { side, lane, k }; flowGroup.add(m); chevs.push(m);
+  }
+
+  const labelDefs = [
+    { id: 'trough', text: 'Fold Trough (Valley)', amber: false },
+    { id: 'point',  text: 'Trough Point (y_min)', amber: true },
+    { id: 'line',   text: 'Trough Line',          amber: true },
+    { id: 'plane',  text: 'Trough Plane',         amber: true },
+    { id: 'axial',  text: 'Axial Plane (Hinge)',  amber: false }
+  ];
+  const labelAnchors = {}, labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div'); el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el); labelDoms[d.id] = el;
+  });
+
+  const upV = new THREE.Vector3(0, 1, 0);
+  function posRod(mesh, a, b) {
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    mesh.position.copy(mid); mesh.scale.set(1, Math.max(0.01, dir.length()), 1);
+    mesh.quaternion.setFromUnitVectors(upV, dir.normalize());
+  }
+
+  let currentTroughU = 0;
+  let currentSepKm = 0;
+
+  function updateOverlays(exp) {
+    const halfL = BLOCK_L * 0.5;
+    overlayGroup.visible = state.viewMode !== 'studio';
+    flowGroup.visible = state.showFlow;
+
+    const e = state.elem;
+    const showPoint = (e === 'all' || e === 'point' || e === 'plane');
+    const showLine  = (e === 'all' || e === 'line' || e === 'plane');
+    const showPlane = (e === 'all' || e === 'plane');
+    const showAx    = state.showAxial;
+
+    // Find exact Trough Points & Hinge Points for all 6 interfaces at front (+halfL) and back (-halfL)
+    const trF = [], trB = [], hiF = [], hiB = [];
+    for (let k = 0; k < 6; k++) {
+      const expS = (k === 0 ? -2 : k === 5 ? 2 : (k - 2.5)) * 0.95 * exp;
+      const tf = findExactTroughPoint(k, halfL, expS);
+      const tb = findExactTroughPoint(k, -halfL, expS);
+      trF.push(tf.pos); trB.push(tb.pos);
+      hiF.push(evalSynformPoint(0, halfL, k, expS, new THREE.Vector3()));
+      hiB.push(evalSynformPoint(0, -halfL, k, expS, new THREE.Vector3()));
+      if (k === 5) currentTroughU = tf.u;
+
+      troughSpheres[k].position.set(tf.pos.x, tf.pos.y, halfL + 0.10);
+      troughSpheres[k].visible = showPoint;
+      troughSpheres[k].scale.setScalar(e === 'point' ? 1.45 : 1.0);
+
+      hingeSpheres[k].position.set(hiF[k].x, hiF[k].y, halfL + 0.09);
+      hingeSpheres[k].visible = showAx;
+    }
+
+    // Horizontal tangent tick at top Trough Point (k=5) proving dy/dx = 0!
+    hTickPos[0] = trF[5].x - 1.2; hTickPos[1] = trF[5].y; hTickPos[2] = halfL + 0.14;
+    hTickPos[3] = trF[5].x + 1.2; hTickPos[4] = trF[5].y; hTickPos[5] = halfL + 0.14;
+    hTickGeo.attributes.position.needsUpdate = true;
+    horizTick.visible = showPoint;
+
+    // Trough Line & Hinge Line rods along top Sandstone surface (k=5)
+    posRod(troughLineRod, new THREE.Vector3(trB[5].x, trB[5].y + 0.08, -halfL), new THREE.Vector3(trF[5].x, trF[5].y + 0.08, halfL));
+    troughLineRod.visible = showLine;
+    posRod(hingeLineRod, new THREE.Vector3(hiB[5].x, hiB[5].y + 0.08, -halfL), new THREE.Vector3(hiF[5].x, hiF[5].y + 0.08, halfL));
+    hingeLineRod.visible = showAx;
+
+    // Trough Plane (Amber) connecting Trough Lines from k=0 to k=5 + extension above/below
+    const trDirF = new THREE.Vector3().subVectors(trF[5], trF[0]).normalize();
+    const trDirB = new THREE.Vector3().subVectors(trB[5], trB[0]).normalize();
+    setPlane4(troughPlane,
+      trB[5].clone().addScaledVector(trDirB, 1.8), trB[0].clone().addScaledVector(trDirB, -1.2),
+      trF[5].clone().addScaledVector(trDirF, 1.8), trF[0].clone().addScaledVector(trDirF, -1.2)
+    );
+    troughPlane.mesh.visible = showPlane; troughPlane.border.visible = showPlane;
+
+    // Axial Plane (Cyan) connecting Hinge Lines from k=0 to k=5
+    const hiDirF = new THREE.Vector3().subVectors(hiF[5], hiF[0]).normalize();
+    const hiDirB = new THREE.Vector3().subVectors(hiB[5], hiB[0]).normalize();
+    setPlane4(axialPlane,
+      hiB[5].clone().addScaledVector(hiDirB, 2.0), hiB[0].clone().addScaledVector(hiDirB, -1.2),
+      hiF[5].clone().addScaledVector(hiDirF, 2.0), hiF[0].clone().addScaledVector(hiDirF, -1.2)
+    );
+    axialPlane.mesh.visible = showAx; axialPlane.border.visible = showAx;
+
+    // Compute Real Telemetry using mean of both left & right rims so inclined synform depth is 100% accurate
+    const pRimL = evalSynformPoint(-1, 0, 5, 0, new THREE.Vector3());
+    const pRimR = evalSynformPoint( 1, 0, 5, 0, new THREE.Vector3());
+    const pLow = findExactTroughPoint(5, 0, 0).pos;
+    const depthKm = Math.max(0.1, 0.5 * (pRimL.y + pRimR.y) - pLow.y);
+    currentSepKm = Math.hypot(trF[5].x - hiF[5].x, trF[5].y - hiF[5].y);
+
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('val-depth', depthKm.toFixed(2) + ' km');
+    set('val-sep', currentSepKm.toFixed(2) + ' km');
+    set('sub-sep', currentSepKm < 0.06 ? 'Coincides (90°)' : 'Separated!');
+    set('val-plunge', state.plunge + '°');
+    set('sub-plunge', state.plunge === 0 ? 'Horizontal' : 'Plunging Valley');
+    set('m-val-depth', depthKm.toFixed(2) + ' km'); set('m-val-sep', currentSepKm.toFixed(2) + ' km'); set('m-val-plunge', state.plunge + '°');
+
+    // Update 3D Labels
+    labelAnchors.trough.set(trF[5].x, trF[5].y + 0.85, 0);
+    labelAnchors.point.set(trF[5].x, trF[5].y - 0.55, halfL + 0.18);
+    labelAnchors.line.set(trB[5].x, trB[5].y + 0.55, -halfL * 0.35);
+    labelAnchors.plane.copy(trF[5]).addScaledVector(trDirF, 1.9);
+    labelAnchors.axial.copy(hiB[5]).addScaledVector(hiDirB, 2.1);
+
+    draw2DProfile(trF[5], hiF[5]);
+  }
+
+  function updateAnimatedFlow(sec, exp) {
+    if (!overlayGroup.visible || !flowGroup.visible) return;
+    const halfL = BLOCK_L * 0.5, topExp = 2 * 0.95 * exp, p = new THREE.Vector3();
+    // Surface water/gravity streamlines converging down both limbs straight into the Trough Line!
+    for (let i = 0; i < FLOW_N; i++) {
+      const fm = fMeta[i], prog = (fm.phase + sec * fm.speed) % 1;
+      const uStart = fm.side < 0 ? -0.92 : 0.92;
+      const u = uStart + (currentTroughU - uStart) * prog;
+      const z = fm.zFrac * halfL;
+      evalSynformPoint(u, z, 5, topExp, p);
+      fPos[i * 3] = p.x; fPos[i * 3 + 1] = p.y + 0.16; fPos[i * 3 + 2] = p.z;
+    }
+    fGeo.attributes.position.needsUpdate = true;
+
+    for (let i = 0; i < chevs.length; i++) {
+      const c = chevs[i], { side, lane, k } = c.userData, prog = (sec * 0.45 + k / 3) % 1;
+      c.position.set(side * (5.6 + 2.4 * (1 - prog)), -0.6, lane * 3.4);
+      c.scale.setScalar(0.86 + Math.sin(prog * Math.PI) * 0.24);
+    }
+  }
+
+  const pVec = new THREE.Vector3();
+  function updateLabels() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (d.id === 'axial' && !state.showAxial) { dom.style.display = 'none'; return; }
+      if (state.elem !== 'all' && d.id !== state.elem && d.id !== 'axial') { dom.style.display = 'none'; return; }
+      pVec.copy(labelAnchors[d.id]).project(camera);
+      if (pVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (pVec.x * 0.5 + 0.5) * w, y = (-pVec.y * 0.5 + 0.5) * h;
+      dom.style.display = (x < -40 || x > w + 40 || y < -20 || y > h + 20) ? 'none' : 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px'; dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  const pCan = document.getElementById('profile-canvas'), pCtx = pCan.getContext('2d');
+  function draw2DProfile(trTop, hiTop) {
+    const W = pCan.width, H = pCan.height, cx0 = W * 0.5, cy0 = H * 0.54, sc = 13.5;
+    pCtx.clearRect(0, 0, W, H); pCtx.fillStyle = '#0f172a'; pCtx.fillRect(0, 0, W, H);
+    const v = new THREE.Vector3();
+    [0, 3, 5].forEach((k) => {
+      pCtx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const u = -1 + (i / 40) * 2; evalSynformPoint(u, 0, k, 0, v);
+        const px = cx0 + v.x * sc, py = cy0 - v.y * sc;
+        if (i === 0) pCtx.moveTo(px, py); else pCtx.lineTo(px, py);
+      }
+      pCtx.strokeStyle = k === 5 ? '#d9b382' : (k === 3 ? '#9ca3af' : '#475569');
+      pCtx.lineWidth = k === 5 ? 2.2 : 1.4; pCtx.stroke();
+    });
+    // Mark Trough Point (amber) & Hinge Point (cyan) on top curve!
+    const tr0 = findExactTroughPoint(5, 0, 0).pos;
+    const hi0 = evalSynformPoint(0, 0, 5, 0, new THREE.Vector3());
+    const tx = cx0 + tr0.x * sc, ty = cy0 - tr0.y * sc;
+    const hx = cx0 + hi0.x * sc, hy = cy0 - hi0.y * sc;
+
+    // Horizontal tangent at Trough Point
+    pCtx.strokeStyle = 'rgba(254, 243, 199, 0.8)'; pCtx.lineWidth = 1.2;
+    pCtx.beginPath(); pCtx.moveTo(tx - 16, ty); pCtx.lineTo(tx + 16, ty); pCtx.stroke();
+
+    if (state.showAxial) {
+      pCtx.beginPath(); pCtx.arc(hx, hy, 4, 0, Math.PI * 2); pCtx.fillStyle = '#38bdf8'; pCtx.fill();
+    }
+    pCtx.beginPath(); pCtx.arc(tx, ty, 4.5, 0, Math.PI * 2); pCtx.fillStyle = '#f59e0b'; pCtx.fill();
+    pCtx.strokeStyle = '#ffffff'; pCtx.lineWidth = 1.2; pCtx.stroke();
+
+    document.getElementById('profile-tag').textContent = currentSepKm < 0.06 ? 'Trough = Hinge (90°)' : 'Δx = ' + currentSepKm.toFixed(2) + ' km';
+  }
+
+  // UI Wiring
+  function selectElem(id) {
+    state.elem = id;
+    document.querySelectorAll('[data-elem]').forEach((b) => b.classList.toggle('active', b.dataset.elem === id));
+    const inf = ELEM_INFO[id];
+    const nEl = document.getElementById('study-name'); nEl.textContent = inf.name; nEl.className = 'study-name' + (inf.amber ? ' amber' : '');
+    const bEl = document.getElementById('study-badge'); bEl.textContent = inf.badge; bEl.className = 'badge-pill' + (inf.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = inf.desc;
+    document.getElementById('study-facts').innerHTML = '<span><strong>Definition:</strong> ' + inf.rule + '</span><span><span class="amber-k">Key Insight:</span> ' + inf.insight + '</span>';
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-elem]').forEach((b) => b.addEventListener('click', () => selectElem(b.dataset.elem)));
+
+  const slDip = document.getElementById('sl-dip'), slAmp = document.getElementById('sl-amp'), slPl = document.getElementById('sl-plunge'), slTime = document.getElementById('sl-time');
+  function syncUI() {
+    document.getElementById('lbl-dip').textContent = state.dip + '°';
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-plunge').textContent = state.plunge + '°';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr; document.getElementById('m-lbl-time').textContent = myr;
+    slDip.value = state.dip; slAmp.value = state.amplitude; slPl.value = state.plunge; slTime.value = state.time;
+  }
+  const clearP = () => { state.preset = null; document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active')); };
+  function applyPreset(name) {
+    const p = PRESETS[name]; if (!p) return; state.preset = name; state.dip = p.dip; state.amplitude = p.amp; state.plunge = p.plunge; state.time = p.time;
+    document.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b.dataset.preset === name));
+    syncUI(); state.dirty = true;
+  }
+  document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+  slDip.addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); clearP(); syncUI(); state.dirty = true; });
+  slPl.addEventListener('input', (e) => { state.plunge = parseInt(e.target.value, 10); clearP(); syncUI(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlay(); syncUI(); state.dirty = true; });
+
+  function setViewMode(m) { state.viewMode = m; document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === m)); state.dirty = true; }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const tAx = document.getElementById('tog-axial'), tFl = document.getElementById('tog-flow');
+  tAx.addEventListener('click', () => { state.showAxial = !state.showAxial; tAx.classList.toggle('active', state.showAxial); state.dirty = true; });
+  tFl.addEventListener('click', () => { state.showFlow = !state.showFlow; tFl.classList.toggle('active', state.showFlow); state.dirty = true; });
+
+  const bP = document.getElementById('btn-play'), mBP = document.getElementById('m-btn-play');
+  const bL = document.getElementById('btn-loop'), mBL = document.getElementById('m-btn-loop');
+  const bS = document.getElementById('btn-speed'), mBS = document.getElementById('m-btn-speed');
+  const bLb = document.getElementById('btn-labels'), mBLb = document.getElementById('m-btn-labels');
+  const bO = document.getElementById('btn-orbit');
+  function updatePlay() { bP.textContent = mBP.textContent = state.playing ? 'Pause' : 'Play'; bP.classList.toggle('active', state.playing); mBP.classList.toggle('active', state.playing); }
+  function togglePlay() { if (!state.playing && state.time >= 0.995) state.time = 0; state.playing = !state.playing; updatePlay(); }
+  bP.addEventListener('click', togglePlay); mBP.addEventListener('click', togglePlay);
+  document.getElementById('btn-reset').addEventListener('click', () => { camCtrl.tTheta = 0.34; camCtrl.tPhi = 1.12; camCtrl.tRadius = camCtrl.baseRadius; camCtrl.target.set(0, 0, 0); camCtrl.userZoomed = false; setViewMode('lab'); selectElem('all'); applyPreset('inclined'); });
+  function togLoop() { state.loop = !state.loop; bL.classList.toggle('active', state.loop); mBL.classList.toggle('active', state.loop); }
+  bL.addEventListener('click', togLoop); mBL.addEventListener('click', togLoop);
+  const SP = [0.5, 1, 2]; function cycSp() { state.speed = SP[(SP.indexOf(state.speed) + 1) % SP.length]; bS.textContent = mBS.textContent = state.speed + '×'; }
+  bS.addEventListener('click', cycSp); mBS.addEventListener('click', cycSp);
+  function togLbl() { state.showLabels = !state.showLabels; bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels); }
+  bLb.addEventListener('click', togLbl); mBLb.addEventListener('click', togLbl); bLb.classList.toggle('active', state.showLabels); mBLb.classList.toggle('active', state.showLabels);
+  bO.addEventListener('click', () => { state.autoOrbit = !state.autoOrbit; bO.classList.toggle('active', state.autoOrbit); });
+
+  function setUiHidden(h) { state.uiHidden = h; appRoot.classList.toggle('ui-hidden', h); }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+  window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); togglePlay(); } else if (e.key === 'h' || e.key === 'H') setUiHidden(!state.uiHidden); else if (e.key === 'Escape' && guideModal.classList.contains('open')) closeGuide(); });
+  document.querySelectorAll('[data-collapse]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.textContent = document.getElementById(b.dataset.collapse).classList.toggle('collapsed') ? '+' : '–'; }));
+  document.querySelectorAll('[data-drag-target]').forEach((hd) => {
+    const pn = document.getElementById(hd.dataset.dragTarget); let dr = false, sx = 0, sy = 0, ol = 0, ot = 0;
+    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dr = true; const r = pn.getBoundingClientRect(), rr = appRoot.getBoundingClientRect(); ol = r.left - rr.left; ot = r.top - rr.top; sx = e.clientX; sy = e.clientY; pn.style.left = ol + 'px'; pn.style.top = ot + 'px'; pn.style.right = 'auto'; hd.setPointerCapture(e.pointerId); });
+    hd.addEventListener('pointermove', (e) => { if (!dr) return; pn.style.left = Math.max(8, Math.min(appRoot.clientWidth - pn.offsetWidth - 8, ol + e.clientX - sx)) + 'px'; pn.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, ot + e.clientY - sy)) + 'px'; });
+    hd.addEventListener('pointerup', () => { dr = false; });
+  });
+
+  // Mobile Drawer
+  const mobileDrawer = document.getElementById('mobile-drawer'), drawerTitle = document.getElementById('drawer-title'), drawerBody = document.getElementById('drawer-body');
+  const mBI = document.getElementById('m-btn-info'), mBC = document.getElementById('m-btn-ctrl');
+  function openDr(t) { if (state.mobileDrawer === t) { closeDr(); return; } state.mobileDrawer = t; mBI.classList.toggle('active', t === 'info'); mBC.classList.toggle('active', t === 'controls'); mobileDrawer.classList.add('open'); renderDr(); }
+  function closeDr() { state.mobileDrawer = null; mBI.classList.remove('active'); mBC.classList.remove('active'); mobileDrawer.classList.remove('open'); }
+  mBI.addEventListener('click', () => openDr('info')); mBC.addEventListener('click', () => openDr('controls')); document.getElementById('m-btn-close').addEventListener('click', closeDr);
+  function renderDr() {
+    if (!state.mobileDrawer) return;
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = 'Trough Telemetry';
+      drawerBody.innerHTML = '<div class="telemetry-grid"><div class="metric-card"><span class="metric-label">Depth</span><span id="m-val-depth" class="metric-value">' + document.getElementById('val-depth').textContent + '</span></div><div class="metric-card amber"><span class="metric-label">Offset Δ</span><span id="m-val-sep" class="metric-value">' + currentSepKm.toFixed(2) + ' km</span></div><div class="metric-card"><span class="metric-label">Plunge</span><span id="m-val-plunge" class="metric-value">' + state.plunge + '°</span></div></div>';
+    } else {
+      drawerTitle.textContent = 'Trough Elements & Sliders';
+      drawerBody.innerHTML = '<div class="ctrl-section"><div class="slider-row"><div class="slider-top"><span class="slider-name">Axial Dip</span><span id="m-d" class="slider-val amber">' + state.dip + '°</span></div><input id="ms-d" class="amber-sl" type="range" min="52" max="90" step="1" value="' + state.dip + '"></div><div class="slider-row"><div class="slider-top"><span class="slider-name">Plunge β</span><span id="m-p" class="slider-val">' + state.plunge + '°</span></div><input id="ms-p" type="range" min="0" max="28" step="1" value="' + state.plunge + '"></div></div>';
+      document.getElementById('ms-d').addEventListener('input', (e) => { state.dip = parseInt(e.target.value, 10); document.getElementById('m-d').textContent = state.dip + '°'; syncUI(); state.dirty = true; });
+      document.getElementById('ms-p').addEventListener('input', (e) => { state.plunge = parseInt(e.target.value, 10); document.getElementById('m-p').textContent = state.plunge + '°'; syncUI(); state.dirty = true; });
+    }
+  }
+
+  // Student Guide & Quiz
+  const guideModal = document.getElementById('guide-modal'), guideBody = document.getElementById('guide-body'), tabGuide = document.getElementById('tab-guide'), tabQuiz = document.getElementById('tab-quiz');
+  function openGuide() { guideModal.classList.add('open'); renderGuide(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide); document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide); guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuide(); }); tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuide(); });
+  function renderGuide() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide'); tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Trough Geometry</strong> describes the lowest valley elements of a downward-closing synform (exact counterpart to Crest geometry on an antiform):</p>' +
+        '<table class="cmp-table"><thead><tr><th>Element</th><th>Exact Geological Definition</th></tr></thead><tbody>' +
+          '<tr><td style="color:var(--cyan);">Fold Trough</td><td>The concave-upward lowest valley region of a synform where both limbs dip inward.</td></tr>' +
+          '<tr><td style="color:var(--amber);">Trough Point</td><td>The single lowest point (y_min, horizontal tangent dy/dx = 0) on a folded layer in cross-section.</td></tr>' +
+          '<tr><td style="color:var(--amber);">Trough Line</td><td>The continuous 3D line connecting all Trough Points along the bottom of one folded stratum.</td></tr>' +
+          '<tr><td style="color:var(--amber);">Trough Plane</td><td>The continuous 3D surface connecting the Trough Lines of successive folded strata.</td></tr>' +
+        '</tbody></table>' +
+        '<div class="exp-box"><h4>Key Experiment: Trough Plane vs. Axial Plane</h4><ul><li>Click <strong>Upright (90°)</strong> to see the amber Trough Plane and cyan Axial Plane coincide (Δ = 0.00 km), then click <strong>Inclined (68°)</strong> to watch them cleanly separate!</li></ul></div>';
+    } else {
+      let sc = 0, an = 0; QUIZ_QUESTIONS.forEach((q, i) => { if (state.quizAnswers[i] !== undefined) { an++; if (state.quizAnswers[i] === q.ans) sc++; } });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + an + '/' + QUIZ_QUESTIONS.length + ' • Score: <strong style="color:var(--cyan);">' + sc + '/' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-rq" class="icon-btn" type="button">Reset</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const pk = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((o, oi) => { let c = 'quiz-opt'; if (pk !== undefined) { if (oi === q.ans) c += ' correct'; else if (oi === pk) c += ' wrong'; } html += '<button class="' + c + '" data-qi="' + qi + '" data-oi="' + oi + '" type="button">' + o + '</button>'; });
+        html += '</div>' + (pk !== undefined ? '<div class="quiz-feedback">' + (pk === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>' : '') + '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((b) => b.addEventListener('click', () => { state.quizAnswers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10); renderGuide(); }));
+      document.getElementById('btn-rq').addEventListener('click', () => { state.quizAnswers = {}; renderGuide(); });
+    }
+  }
+
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight; if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2)); renderer.setSize(w, h, false); applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot); handleResize();
+
+  let expSm = 0, playDir = 1, lastTs = performance.now(), sec = 0, rafId = null;
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000); lastTs = now; sec += dt;
+
+    // Smooth ping-pong timeline loop (zero harsh jump back to 0!)
+    if (state.playing) {
+      state.time += dt * 0.072 * state.speed * playDir;
+      if (state.time >= 1.0) {
+        state.time = 1.0;
+        if (state.loop) playDir = -1;
+        else { state.playing = false; updatePlay(); }
+      } else if (state.time <= 0.0) {
+        state.time = 0.0;
+        playDir = 1;
+      }
+      state.dirty = true; syncUI();
+    }
+
+    // Smoothly damp Dip, Amplitude & Plunge sliders for buttery 60fps transitions
+    const damp = Math.min(1, dt * 10);
+    if (Math.abs(state.dip - sm.dip) > 0.02) { sm.dip += (state.dip - sm.dip) * damp; state.dirty = true; } else sm.dip = state.dip;
+    if (Math.abs(state.amplitude - sm.amp) > 0.002) { sm.amp += (state.amplitude - sm.amp) * damp; state.dirty = true; } else sm.amp = state.amplitude;
+    if (Math.abs(state.plunge - sm.plunge) > 0.02) { sm.plunge += (state.plunge - sm.plunge) * damp; state.dirty = true; } else sm.plunge = state.plunge;
+
+    const tExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(tExp - expSm) > 0.002) { expSm += (tExp - expSm) * Math.min(1, dt * 7); state.dirty = true; } else if (expSm !== tExp) { expSm = tExp; state.dirty = true; }
+    if (state.dirty) { updateStrataGeometry(expSm); updateOverlays(expSm); state.dirty = false; }
+    updateAnimatedFlow(sec, expSm);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+    updateCameraTransform(false); renderer.render(scene, camera); updateLabels();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } } else { lastTs = performance.now(); if (rafId === null) rafId = requestAnimationFrame(animate); } });
+
+  syncUI(); updateCameraTransform(true); updateStrataGeometry(0); updateOverlays(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
