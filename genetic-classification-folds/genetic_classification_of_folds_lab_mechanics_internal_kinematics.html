@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Genetic Classification of Folds Lab — Mechanics &amp; Internal Kinematics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #0b1120;
+    --bg-mid: #162033;
+    --glass: rgba(15, 23, 42, 0.80);
+    --glass-strong: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-bright: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-dim: #cbd5e1;
+    --text-muted: #94a3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --radius: 12px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-ui);
+    user-select: none;
+  }
+
+  #app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #162033 0%, #0b1120 72%);
+  }
+
+  #gl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #gl-canvas:active { cursor: grabbing; }
+
+  /* Floating 3D Labels Layer */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .geo-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+    transition: opacity 0.16s ease;
+  }
+  .geo-label .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 8px var(--cyan); flex-shrink: 0;
+  }
+  .geo-label.amber { border-color: rgba(245, 158, 11, 0.45); }
+  .geo-label.amber .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  /* Subtle Orbit Hint */
+  #orbit-hint {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    pointer-events: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.6s ease;
+  }
+  #orbit-hint.faded { opacity: 0; }
+
+  /* Restore UI Floating Pill */
+  #restore-ui-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #app-root.ui-hidden #restore-ui-btn { display: inline-flex; }
+  #app-root.ui-hidden .hud-panel,
+  #app-root.ui-hidden #timeline-bar,
+  #app-root.ui-hidden #mobile-topbar,
+  #app-root.ui-hidden #mobile-minipill,
+  #app-root.ui-hidden #mobile-drawer,
+  #app-root.ui-hidden #labels-layer,
+  #app-root.ui-hidden #orbit-hint { display: none !important; }
+
+  /* Desktop Glassmorphism Panels */
+  .hud-panel {
+    position: absolute;
+    top: 14px;
+    z-index: 15;
+    width: 322px;
+    max-height: calc(100% - 86px);
+    display: flex;
+    flex-direction: column;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+  }
+  #panel-info { left: 14px; }
+  #panel-controls { right: 14px; width: 326px; }
+  .hud-panel.collapsed .panel-body { display: none; }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    cursor: move;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .panel-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .lab-badge {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 10px var(--cyan); flex-shrink: 0;
+  }
+  .panel-title {
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .panel-subtitle {
+    display: block; font-size: 10.5px; font-weight: 600;
+    color: var(--cyan); margin-top: 1px;
+  }
+  .panel-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-dim);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    line-height: 1.2;
+  }
+  .icon-btn:hover { background: rgba(51, 65, 85, 0.9); color: var(--text); border-color: rgba(148, 163, 184, 0.45); }
+  .icon-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  .panel-body {
+    padding: 11px 12px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 5px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+  .intro-text {
+    margin: 0 0 10px;
+    font-size: 11.5px;
+    line-height: 1.44;
+    color: var(--text-dim);
+  }
+
+  /* 3 Live Telemetry Cards */
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .metric-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 9px;
+    padding: 7px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-label {
+    font-size: 9px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted);
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 13px; font-weight: 700; color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-sub {
+    font-size: 9px; color: var(--text-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Live Study Card */
+  .study-card {
+    background: rgba(30, 41, 59, 0.56);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+  }
+  .study-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-bottom: 4px;
+  }
+  .study-name { font-size: 13.5px; font-weight: 800; color: var(--cyan); }
+  .study-name.amber { color: var(--amber); }
+  .badge-pill {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan); white-space: nowrap;
+  }
+  .badge-pill.amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: var(--amber); }
+  .study-desc { font-size: 11px; line-height: 1.42; color: var(--text-dim); margin: 0 0 6px; }
+  .study-facts {
+    display: grid; grid-template-columns: 1fr; gap: 3px;
+    font-size: 10.5px; color: var(--text-muted);
+    padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .study-facts strong { color: var(--text); }
+  .study-facts .amber-k { color: var(--amber); font-weight: 700; }
+
+  .compare-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .compare-btn {
+    border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12);
+    color: var(--cyan); font-size: 10.5px; font-weight: 600; border-radius: 7px;
+    padding: 4px 9px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .compare-btn:hover { background: rgba(56, 189, 248, 0.24); border-color: rgba(56, 189, 248, 0.65); }
+
+  .profile-wrap {
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 8px;
+    margin-bottom: 10px;
+  }
+  .profile-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .profile-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .profile-hint { font-size: 9.5px; color: var(--amber); font-family: var(--font-mono); }
+  #kin-canvas { display: block; width: 100%; height: 86px; border-radius: 7px; }
+
+  /* Controls */
+  .ctrl-section { margin-bottom: 10px; }
+  .ctrl-section:last-child { margin-bottom: 0; }
+  .section-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 6px;
+  }
+
+  /* 10-Fold Clean 2x5 Selector Grid */
+  .gen-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .gen-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.62);
+    color: var(--text-dim);
+    border-radius: 8px;
+    padding: 6px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .gen-btn span.sub { font-size: 8.6px; font-weight: 500; color: var(--text-muted); }
+  .gen-btn:hover { background: rgba(51, 65, 85, 0.82); color: var(--text); }
+  .gen-btn.active {
+    background: rgba(56, 189, 248, 0.20);
+    border-color: rgba(56, 189, 248, 0.62);
+    color: #e0f2fe;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+  .gen-btn.active span.sub { color: var(--cyan); }
+  .gen-btn.amber.active {
+    background: rgba(245, 158, 11, 0.20);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fef3c7;
+  }
+  .gen-btn.amber.active span.sub { color: var(--amber); }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: rgba(15, 23, 42, 0.65);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--text-dim);
+    font-size: 10.5px; font-weight: 600; padding: 5px 4px;
+    border-radius: 6px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.22); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+
+  .toggle-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tog-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.65);
+    color: var(--text-dim); font-size: 10px; font-weight: 600; border-radius: 7px;
+    padding: 5px 4px; cursor: pointer; text-align: center; transition: all 0.16s ease;
+  }
+  .tog-btn.active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.52); color: #e0f2fe; }
+
+  .slider-row { margin-bottom: 9px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .slider-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .slider-val.amber { color: var(--amber); }
+  .slider-help { display: block; font-size: 9.8px; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+    border-radius: 999px; background: rgba(148, 163, 184, 0.26); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--cyan); border: 2px solid #0b1120;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); cursor: pointer;
+  }
+  input[type="range"].amber-sl::-webkit-slider-thumb {
+    background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+  }
+
+  .strata-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+  .strata-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9.8px; color: var(--text-dim);
+    background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 6px; padding: 2px 6px;
+  }
+  .strata-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Desktop Bottom Timeline Bar */
+  #timeline-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; width: min(620px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .timeline-scrub-wrap { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 110px; }
+  .time-readout {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    color: var(--cyan); min-width: 60px; text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  /* Mobile / Small Embed Responsive Chrome */
+  #mobile-topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 20;
+    display: none; align-items: center; justify-content: space-between; padding: 0 8px;
+    background: var(--glass-strong); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mobile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .m-btn {
+    border: 1px solid var(--border); background: rgba(30, 41, 59, 0.78);
+    color: var(--text-dim); border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .m-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+
+  #mobile-minipill {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: none; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; background: var(--glass-strong); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  #mobile-drawer {
+    position: absolute; left: 8px; right: 8px; bottom: 52px; max-height: 45%;
+    z-index: 22; display: none; flex-direction: column;
+    background: var(--glass-strong); backdrop-filter: blur(14px);
+    border: 1px solid var(--border-bright); border-radius: var(--radius);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); overflow: hidden;
+  }
+  #mobile-drawer.open { display: flex; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .drawer-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+  .drawer-body { padding: 10px 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Student Guide & Quiz Modal */
+  #guide-modal {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 14px;
+    background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px);
+  }
+  #guide-modal.open { display: flex; }
+  .modal-card {
+    width: min(780px, 100%); max-height: 88%; display: flex; flex-direction: column;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid var(--border-bright);
+    border-radius: 14px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65); overflow: hidden;
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .modal-tabs { display: flex; gap: 6px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .modal-body { padding: 13px 15px 16px; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+  .cmp-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 10.8px; }
+  .cmp-table th, .cmp-table td { border: 1px solid rgba(148, 163, 184, 0.2); padding: 5px 7px; text-align: left; }
+  .cmp-table th { background: rgba(30, 41, 59, 0.85); color: var(--cyan); font-weight: 700; }
+  .cmp-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .exp-box {
+    background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 9px; padding: 9px 11px; margin-bottom: 10px;
+  }
+  .exp-box h4 { margin: 0 0 5px; color: var(--cyan); font-size: 12px; }
+  .exp-box ul { margin: 0; padding-left: 16px; }
+  .exp-box li { margin-bottom: 4px; }
+  .quiz-q { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 10px; margin-bottom: 9px; }
+  .quiz-q-title { font-weight: 700; color: var(--text); margin-bottom: 6px; font-size: 11.8px; }
+  .quiz-opts { display: grid; gap: 5px; }
+  .quiz-opt {
+    text-align: left; border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.65); color: var(--text-dim);
+    border-radius: 7px; padding: 6px 9px; font-size: 11.2px; cursor: pointer;
+  }
+  .quiz-opt:hover { border-color: var(--cyan); color: var(--text); }
+  .quiz-opt.correct { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #dcfce7; }
+  .quiz-opt.wrong { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fee2e2; }
+  .quiz-feedback { margin-top: 6px; font-size: 11px; color: var(--cyan); }
+  .quiz-score-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; padding: 8px 10px; border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+
+  @media (max-width: 768px), (max-height: 540px) {
+    #panel-info, #panel-controls, #timeline-bar { display: none !important; }
+    #mobile-topbar { display: flex; }
+    #mobile-minipill { display: flex; }
+    .geo-label { font-size: 10px; padding: 3px 8px; }
+    #orbit-hint { bottom: 52px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app-root">
+  <canvas id="gl-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <div id="orbit-hint">Drag to rotate • Scroll or pinch to zoom</div>
+
+  <button id="restore-ui-btn" type="button" title="Show UI (H)">Show UI (H)</button>
+
+  <!-- DESKTOP TOP-LEFT: INFO & LIVE KINEMATIC TELEMETRY -->
+  <section id="panel-info" class="hud-panel" aria-label="Simulation Info and Telemetry">
+    <div class="panel-header" data-drag-target="panel-info">
+      <div class="panel-title-wrap">
+        <span class="lab-badge"></span>
+        <div>
+          <div class="panel-title">GENETIC FOLDS LAB</div>
+          <span class="panel-subtitle">Mechanics of Origin &amp; Kinematics</span>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-guide" class="icon-btn" type="button" title="All 10 Genetic Classes &amp; Quiz">?</button>
+        <button id="btn-hide-ui" class="icon-btn" type="button" title="Hide UI (H)">Hide UI</button>
+        <button class="icon-btn" type="button" data-collapse="panel-info" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <p class="intro-text"><strong>Genetic Classification</strong> groups folds by their <strong>mechanics of origin</strong> and <strong>internal kinematics</strong>—the exact relationship between applied forces and how rock mass moves inside the strata.</p>
+
+      <div class="telemetry-grid">
+        <div class="metric-card amber">
+          <span class="metric-label">Viscosity μ₁/μ₂</span>
+          <span id="val-visc" class="metric-value">25×</span>
+          <span id="sub-visc" class="metric-sub">Competent</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">t_L / t_H</span>
+          <span id="val-ratio" class="metric-value">1.00</span>
+          <span id="sub-ratio" class="metric-sub">Constant t</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Strain</span>
+          <span id="val-strain" class="metric-value">26.4%</span>
+          <span id="sub-strain" class="metric-sub">Shortening</span>
+        </div>
+      </div>
+
+      <div class="study-card">
+        <div class="study-head">
+          <span id="study-name" class="study-name">Flexural Fold</span>
+          <span id="study-badge" class="badge-pill">Buckling / Slip</span>
+        </div>
+        <p id="study-desc" class="study-desc">Stiff competent strata buckle under layer-parallel compression while beds slip past one another along bedding planes toward the hinge, keeping orthogonal thickness constant.</p>
+        <div id="study-facts" class="study-facts">
+          <span><strong>Driving Force:</strong> Layer-parallel horizontal compression (σ₁)</span>
+          <span><span class="amber-k">Internal Kinematics:</span> Flexural slip along bedding toward hinge</span>
+        </div>
+        <div class="compare-row">
+          <span style="font-size:10px;color:var(--text-muted);">Quick Contrast:</span>
+          <button id="btn-compare" class="compare-btn" type="button">Compare with Passive →</button>
+        </div>
+      </div>
+
+      <div class="profile-wrap">
+        <div class="profile-head">
+          <span class="profile-title">2D Kinematic Cross-Section</span>
+          <span id="kin-tag" class="profile-hint">Buckling (Class 1B)</span>
+        </div>
+        <canvas id="kin-canvas" width="280" height="86"></canvas>
+      </div>
+
+      <div class="section-label"><span>Law of Superposition (Youngest → Oldest)</span></div>
+      <div class="strata-legend">
+        <span class="strata-chip"><span class="strata-swatch" style="background:#d9b382"></span>Upper Sandstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#b8895a"></span>Siltstone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#7d6b5d"></span>Shale (Weak)</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#9ca3af"></span>Limestone</span>
+        <span class="strata-chip"><span class="strata-swatch" style="background:#475569"></span>Bedrock / Core</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP TOP-RIGHT: 10 GENETIC FOLD SELECTOR & PHYSICS -->
+  <section id="panel-controls" class="hud-panel" aria-label="Interactive Controls">
+    <div class="panel-header" data-drag-target="panel-controls">
+      <div class="panel-title-wrap">
+        <span class="panel-title">10 GENETIC FOLDS &amp; PHYSICS</span>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-labels" class="icon-btn active" type="button" title="Toggle 3D Labels">Labels</button>
+        <button id="btn-orbit" class="icon-btn" type="button" title="Toggle Auto-Orbit">Auto-Orbit</button>
+        <button class="icon-btn" type="button" data-collapse="panel-controls" title="Collapse">–</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-section">
+        <div class="section-label"><span>Choose Genetic Fold Mechanism</span></div>
+        <div id="gen-grid-desktop" class="gen-grid"></div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>View Mode</span></div>
+        <div class="segmented" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-mode="lab">Lab</button>
+          <button class="seg-btn" type="button" data-mode="exploded">Exploded</button>
+          <button class="seg-btn" type="button" data-mode="studio">Studio</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Inspect Mechanics</span></div>
+        <div class="toggle-row">
+          <button id="tog-force" class="tog-btn active" type="button">Force Vectors</button>
+          <button id="tog-flow" class="tog-btn active" type="button">Kinematics</button>
+          <button id="tog-planes" class="tog-btn active" type="button">Slip / Axial</button>
+        </div>
+      </div>
+
+      <div class="ctrl-section">
+        <div class="section-label"><span>Kinematic Controls</span></div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Deformation Intensity</span>
+            <span id="lbl-amp" class="slider-val">2.00 km</span>
+          </div>
+          <input id="sl-amp" type="range" min="0.80" max="2.55" step="0.05" value="2.00">
+          <span class="slider-help">Controls overall fold amplitude, diapir rise, or compaction relief</span>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span class="slider-name">Rheology / Ductility</span>
+            <span id="lbl-mech" class="slider-val amber">1.00×</span>
+          </div>
+          <input id="sl-mech" class="amber-sl" type="range" min="0.45" max="1.40" step="0.05" value="1.00">
+          <span class="slider-help">Amplifies shear slip, rheid flow, drag waves, or ptygmatic buckling</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESKTOP BOTTOM TIMELINE BAR -->
+  <div id="timeline-bar" aria-label="Simulation Timeline">
+    <button id="btn-play" class="icon-btn active" type="button" title="Play / Pause (Space)">Pause</button>
+    <button id="btn-reset" class="icon-btn" type="button" title="Reset View &amp; Controls">Reset View</button>
+    <div class="timeline-scrub-wrap">
+      <input id="sl-time" type="range" min="0" max="1" step="0.002" value="0.92" aria-label="Kinematic Evolution Timeline">
+      <span id="lbl-time" class="time-readout">9.2 Myr</span>
+    </div>
+    <button id="btn-loop" class="icon-btn active" type="button" title="Loop Animation">Loop</button>
+    <button id="btn-speed" class="icon-btn" type="button" title="Animation Speed">1×</button>
+  </div>
+
+  <!-- MOBILE / SMALL EMBED TOP BAR -->
+  <header id="mobile-topbar">
+    <div class="mobile-title">
+      <span class="lab-badge"></span>
+      <span>Genetic Folds Lab</span>
+    </div>
+    <div class="mobile-btns">
+      <button id="m-btn-info" class="m-btn" type="button">Info</button>
+      <button id="m-btn-ctrl" class="m-btn" type="button">Controls</button>
+      <button id="m-btn-labels" class="m-btn" type="button">Labels</button>
+      <button id="m-btn-guide" class="m-btn" type="button">?</button>
+      <button id="m-btn-hide" class="m-btn" type="button">Hide UI</button>
+    </div>
+  </header>
+
+  <!-- MOBILE BOTTOM MINI-PILL -->
+  <div id="mobile-minipill">
+    <button id="m-btn-play" class="m-btn active" type="button">Pause</button>
+    <button id="m-btn-loop" class="m-btn active" type="button">Loop</button>
+    <button id="m-btn-speed" class="m-btn" type="button">1×</button>
+    <span id="m-lbl-time" class="time-readout" style="min-width:50px;font-size:10.5px;">9.2 Myr</span>
+  </div>
+
+  <!-- MOBILE BOTTOM SHEET DRAWER -->
+  <aside id="mobile-drawer" aria-label="Mobile Drawer">
+    <div class="drawer-head">
+      <span id="drawer-title" class="drawer-title">Info &amp; Telemetry</span>
+      <button id="m-btn-close" class="m-btn" type="button" aria-label="Close Drawer">×</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- STUDENT GUIDE & QUIZ MODAL -->
+  <div id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="panel-title-wrap">
+          <span class="lab-badge"></span>
+          <span id="guide-modal-title" class="panel-title">Student Guide — Genetic Classification &amp; Internal Kinematics</span>
+        </div>
+        <button id="btn-close-guide" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-guide" class="icon-btn active" type="button">All 10 Genetic Fold Types</button>
+        <button id="tab-quiz" class="icon-btn" type="button">Self-Check Quiz (5 Qs)</button>
+      </div>
+      <div id="guide-body" class="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. TEXTBOOK METADATA FOR ALL 10 GENETIC FOLD TYPES
+     ========================================================= */
+  const GENETIC_FOLDS = [
+    {
+      id: 'diapiric',
+      short: 'Diapiric',
+      sub: 'Buoyant piercement',
+      name: 'Diapiric Fold',
+      badge: 'Buoyancy / Gravity',
+      amber: true,
+      visc: 'Δρ Rise', viscSub: 'Mobile Salt Core',
+      compareTo: 'supratenuous', compareLabel: 'Compare with Supratenuous →',
+      desc: 'Low-density, mobile rock (salt, gypsum, or overpressured shale) rises vertically from depth due to buoyancy, arching and piercing the overlying strata while stretching and thinning the crest.',
+      force: 'Vertical upward buoyancy (density inversion Δρ)',
+      kinematics: 'Upward mobile core rise + crestal stretching',
+      lblMain: 'Rising Buoyant Core (Diapir)',
+      lblForce: 'Vertical Buoyancy Push'
+    },
+    {
+      id: 'drag',
+      short: 'Drag Fold',
+      sub: 'Inter-layer shear',
+      name: 'Drag Fold',
+      badge: 'Simple Shear',
+      amber: true,
+      visc: '1 : 20', viscSub: 'Weak Shale Bed',
+      compareTo: 'flexural', compareLabel: 'Compare with Flexural →',
+      desc: 'Minor asymmetric S- or Z-shaped folds developed strictly inside a weak incompetent layer (Shale) as stronger overlying and underlying competent beds slide past one another.',
+      force: 'Horizontal simple shear couple between stiff beds',
+      kinematics: 'Asymmetric Z-wave rolling inside weak Shale',
+      lblMain: 'Asymmetric Shale Drag Waves',
+      lblForce: 'Inter-Layer Simple Shear'
+    },
+    {
+      id: 'flexural',
+      short: 'Flexural',
+      sub: 'Buckling & slip',
+      name: 'Flexural Fold',
+      badge: 'Buckling (Class 1B)',
+      amber: false,
+      visc: '25×', viscSub: 'Competent Beds',
+      compareTo: 'passive', compareLabel: 'Compare with Passive →',
+      desc: 'Competent, stiff strata actively buckle under layer-parallel horizontal compression, slipping past each other along bedding planes toward the hinge while keeping constant orthogonal thickness.',
+      force: 'Layer-parallel horizontal compression (σ₁)',
+      kinematics: 'Bedding-parallel flexural slip toward hinge',
+      lblMain: 'Concentric Flexural Buckle',
+      lblForce: 'Horizontal Compression (σ₁)'
+    },
+    {
+      id: 'flow',
+      short: 'Flow Fold',
+      sub: 'Viscous ductile flow',
+      name: 'Flow Fold',
+      badge: 'Ductile Viscous',
+      amber: false,
+      visc: '~2×', viscSub: 'Incompetent Ductile',
+      compareTo: 'rheid', compareLabel: 'Compare with Rheid →',
+      desc: 'Forms in hot, weak, incompetent rocks (marble, evaporite, gneiss) that yield like a viscous fluid—rock mass flows plastically out of thinned limbs into thickened, wavy hinges.',
+      force: 'Horizontal tectonic compression at high T/P',
+      kinematics: 'Plastic viscous flow from limbs into hinges',
+      lblMain: 'Thickened Viscous Hinges',
+      lblForce: 'Ductile Compression (σ₁)'
+    },
+    {
+      id: 'passive',
+      short: 'Passive',
+      sub: 'Zero stiffness role',
+      name: 'Passive Fold',
+      badge: 'Passive Marker (Class 2)',
+      amber: false,
+      visc: '1.0×', viscSub: 'Zero Contrast',
+      compareTo: 'flexural', compareLabel: 'Compare with Flexural →',
+      desc: 'Bedding has NO mechanical stiffness contrast—layers behave purely as passive color markers carried along by homogeneous ductile flow parallel to the axial surface (constant axial thickness).',
+      force: 'Homogeneous compression + axial-parallel flow',
+      kinematics: 'Uniform passive displacement parallel to axial plane',
+      lblMain: 'Passive Marker Beds (T = const)',
+      lblForce: 'Homogeneous Ductile Strain'
+    },
+    {
+      id: 'quasiflex',
+      short: 'Quasi-Flexural',
+      sub: 'Hybrid buckle+flow',
+      name: 'Quasi-Flexural Fold',
+      badge: 'Hybrid (Class 1C)',
+      amber: false,
+      visc: '8×', viscSub: 'Moderate Contrast',
+      compareTo: 'flexural', compareLabel: 'Compare with Flexural →',
+      desc: 'A transitional hybrid mechanism (Donath & Parker) combining flexural buckling in moderately stiff strata with mild ductile flattening/flow—producing slightly thinned limbs and thickened hinges.',
+      force: 'Horizontal compression + homogeneous flattening',
+      kinematics: 'Partial flexural slip + mild limb-to-hinge flow',
+      lblMain: 'Hybrid Buckled & Flattened Arch',
+      lblForce: 'Compression + Flattening'
+    },
+    {
+      id: 'rheid',
+      short: 'Rheid Fold',
+      sub: 'Extreme fluid plume',
+      name: 'Rheid Fold',
+      badge: 'Fluid Rheology',
+      amber: true,
+      visc: '<1.2×', viscSub: 'Fluid (>1000× Visc.)',
+      compareTo: 'flow', compareLabel: 'Compare with Flow Fold →',
+      desc: 'Named by S.W. Carey for rocks deforming over long geological spans where viscous fluid flow exceeds elastic strain by >1,000×—producing tall, attenuated, tongue-like plume folds.',
+      force: 'Buoyant viscous extrusion + lateral squeeze',
+      kinematics: 'Rapid upward fluid-like plume attenuation',
+      lblMain: 'Attenuated Rheid Fluid Plume',
+      lblForce: 'Viscous Fluid Extrusion'
+    },
+    {
+      id: 'shear',
+      short: 'Shear / Slip',
+      sub: 'Card-deck cleavage',
+      name: 'Shear / Slip Fold',
+      badge: 'Cleavage Micro-Slip',
+      amber: false,
+      visc: 'Slip', viscSub: 'Cleavage Planes',
+      compareTo: 'passive', compareLabel: 'Compare with Passive →',
+      desc: 'Formed by discrete differential micro-slip along closely spaced parallel cleavage or fracture planes (like shearing a deck of cards)—creating a fold purely by axial-parallel slip without bending.',
+      force: 'Differential shear along parallel cleavage planes',
+      kinematics: 'Card-deck micro-slip parallel to axial plane',
+      lblMain: 'Stepped Cleavage-Slip Fold',
+      lblForce: 'Axial-Parallel Cleavage Slip'
+    },
+    {
+      id: 'supratenuous',
+      short: 'Supratenuous',
+      sub: 'Thin crest compaction',
+      name: 'Supratenuous Fold',
+      badge: 'Differential Compaction',
+      amber: true,
+      visc: 'Gravity', viscSub: 'Burial Compaction',
+      compareTo: 'diapiric', compareLabel: 'Compare with Diapiric →',
+      desc: 'A non-tectonic compaction fold draped over a rigid buried bedrock ridge: deeper sediments on the flanks compact more than the shallow crest, making every layer THINNER over the crest and THICKER in the troughs.',
+      force: 'Vertical gravitational overburden & compaction',
+      kinematics: 'Greater downward settling on flanks than over ridge',
+      lblMain: 'Thinned Crest Over Rigid Ridge',
+      lblForce: 'Downward Compaction Settling'
+    },
+    {
+      id: 'ptygmatic',
+      short: 'Ptygmatic',
+      sub: 'Stiff vein loops',
+      name: 'Ptygmatic Fold',
+      badge: 'High Contrast (>100×)',
+      amber: true,
+      visc: '>100×', viscSub: 'Ultra-Stiff Vein',
+      compareTo: 'drag', compareLabel: 'Compare with Drag Fold →',
+      desc: 'Tight, lobate, serpentine folds formed when a thin, ultra-competent quartz/pegmatite vein embedded in a very weak ductile host rock (schist/gneiss) undergoes extreme shortening.',
+      force: 'Intense compression across ultra-high viscosity contrast',
+      kinematics: 'Tight constant-thickness vein buckling in weak host',
+      lblMain: 'Lobate Competent Vein Loops',
+      lblForce: 'Extreme Shortening (σ₁)'
+    }
+  ];
+
+  const QUIZ_QUESTIONS = [
+    {
+      q: '1. What is the fundamental difference between a Flexural Fold and a Passive Fold?',
+      opts: [
+        'In a Flexural fold, stiff beds actively buckle by flexural slip (constant t); in a Passive fold, layering has zero mechanical role and acts only as a passive flow marker',
+        'Passive folds only form by gravity compaction',
+        'Flexural folds have zero viscosity contrast',
+        'Both are formed by rising salt domes'
+      ],
+      ans: 0,
+      exp: 'Competence contrast drives Flexural buckling (Class 1B), whereas zero contrast produces Passive marker folds (Class 2).'
+    },
+    {
+      q: '2. How does a Shear / Slip Fold deform rock layers?',
+      opts: [
+        'By differential micro-slip along closely spaced parallel cleavage planes, like shearing a deck of cards',
+        'By rising molten lava',
+        'By pure elastic bending with zero shear',
+        'By differential sediment compaction over a hill'
+      ],
+      ans: 0,
+      exp: 'Shear/slip folds form via discrete differential displacement along parallel axial-plane cleavage surfaces.'
+    },
+    {
+      q: '3. Why are layers THINNER over the crest and THICKER on the flanks in a Supratenuous Fold?',
+      opts: [
+        'Because of extreme horizontal shortening',
+        'Because thicker sediments on the flanks compact more under burial than sediments over a rigid buried bedrock ridge',
+        'Because a quartz vein buckled inside schist',
+        'Because of card-deck cleavage slip'
+      ],
+      ans: 1,
+      exp: 'Differential compaction over a rigid basement high thins beds over the crest ("supratenuous" = thin on top).'
+    },
+    {
+      q: '4. What mechanical condition produces a Ptygmatic Fold?',
+      opts: [
+        'Zero viscosity contrast between layers',
+        'A thin, ultra-competent vein (μ₁/μ₂ > 100) shortened inside a very weak ductile host rock',
+        'Vertical gravity settling over a flat sea floor',
+        'Low-density salt rising through sandstone'
+      ],
+      ans: 1,
+      exp: 'Ptygmatic folds require a huge viscosity contrast between a thin competent vein and a weak ductile matrix.'
+    },
+    {
+      q: '5. What defines a Rheid Fold (Carey 1953)?',
+      opts: [
+        'Brittle fracturing along a single fault',
+        'Extreme fluid-like viscous deformation exceeding elastic strain by >1,000×, forming tall attenuated plumes',
+        'Constant orthogonal thickness in stiff limestone',
+        'Flat undeformed horizontal strata'
+      ],
+      ans: 1,
+      exp: 'Rheid folds represent solid rocks behaving like viscous fluids over long geological timescales.'
+    }
+  ];
+
+  /* =========================================================
+     2. SIMULATION STATE
+     ========================================================= */
+  const state = {
+    gen: 'flexural',
+    amplitude: 2.00,
+    mech: 1.00,
+    time: 0.92,
+    playing: true,
+    loop: true,
+    speed: 1,
+    autoOrbit: false,
+    viewMode: 'lab',
+    showForce: true,
+    showFlow: true,
+    showPlanes: true,
+    showLabels: true,
+    uiHidden: false,
+    mobileDrawer: null,
+    quizTab: 'guide',
+    quizAnswers: {},
+    dirty: true
+  };
+
+  const MAX_MYR = 10.0;
+  const BLOCK_L = 11.4;
+  const HALF_W = 5.5;
+
+  const isCompactViewport = () => window.innerWidth <= 768 || window.innerHeight <= 540;
+  if (isCompactViewport()) state.showLabels = false;
+
+  /* =========================================================
+     3. BRAND-LOCKED THREE.JS ENVIRONMENT & 3-POINT LIGHTING
+     ========================================================= */
+  const appRoot = document.getElementById('app-root');
+  const canvas = document.getElementById('gl-canvas');
+  const labelsLayer = document.getElementById('labels-layer');
+  const orbitHint = document.getElementById('orbit-hint');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.012);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160);
+
+  const keyLight = new THREE.DirectionalLight(0xfff7e6, 1.8);
+  keyLight.position.set(-14, 22, 16);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.width = 1024;
+  keyLight.shadow.mapSize.height = 1024;
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 17;
+  keyLight.shadow.camera.bottom = -17;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 0.85);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  rimLight.position.set(14, 9, -18);
+  scene.add(rimLight);
+
+  const studioPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 })
+  );
+  studioPlane.rotation.x = -Math.PI / 2;
+  studioPlane.position.y = -5.6;
+  studioPlane.receiveShadow = true;
+  scene.add(studioPlane);
+
+  const floorGrid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162033);
+  floorGrid.position.y = -5.58;
+  floorGrid.material.transparent = true;
+  floorGrid.material.opacity = 0.44;
+  scene.add(floorGrid);
+
+  /* =========================================================
+     4. SMOOTH DAMPED ORBIT + PINCH-ZOOM CONTROLLER
+     ========================================================= */
+  const camCtrl = {
+    target: new THREE.Vector3(0, 0.1, 0),
+    theta: 0.28,
+    phi: 1.20,
+    radius: 24.0,
+    tTheta: 0.28,
+    tPhi: 1.20,
+    tRadius: 24.0,
+    minR: 11,
+    maxR: 48,
+    baseRadius: 24.0,
+    userZoomed: false,
+    pointers: new Map(),
+    prevPinch: 0,
+    prevMid: { x: 0, y: 0 },
+    isDragging: false,
+    isPanning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function fadeHint() { if (!orbitHint.classList.contains('faded')) orbitHint.classList.add('faded'); }
+
+  function updateCameraTransform(immediate) {
+    const k = immediate ? 1 : 0.14;
+    camCtrl.theta += (camCtrl.tTheta - camCtrl.theta) * k;
+    camCtrl.phi += (camCtrl.tPhi - camCtrl.phi) * k;
+    camCtrl.radius += (camCtrl.tRadius - camCtrl.radius) * k;
+    const sinP = Math.sin(camCtrl.phi);
+    camera.position.set(
+      camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+      camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+      camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+    );
+    camera.lookAt(camCtrl.target);
+  }
+
+  function applyAspectAutoFit(w, h) {
+    const aspect = w / Math.max(h, 1);
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    const fitR = aspect < 1.1 ? (24.0 + (1.1 - aspect) * 19.0) : 24.0;
+    camCtrl.baseRadius = Math.min(44, fitR);
+    if (!camCtrl.userZoomed) camCtrl.tRadius = camCtrl.baseRadius;
+  }
+
+  function panTarget(dx, dy) {
+    const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+    camCtrl.target.addScaledVector(right, -dx);
+    camCtrl.target.y = Math.max(-3.5, Math.min(4.5, camCtrl.target.y + dy));
+    camCtrl.target.x = Math.max(-6, Math.min(6, camCtrl.target.x));
+    camCtrl.target.z = Math.max(-6, Math.min(6, camCtrl.target.z));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    fadeHint();
+    canvas.setPointerCapture(e.pointerId);
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 1) {
+      camCtrl.isDragging = true;
+      camCtrl.isPanning = (e.button === 2 || e.shiftKey);
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+    } else if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      camCtrl.prevPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      camCtrl.prevMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camCtrl.pointers.has(e.pointerId)) return;
+    camCtrl.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (camCtrl.pointers.size === 2) {
+      const pts = Array.from(camCtrl.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (camCtrl.prevPinch > 0) {
+        camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (camCtrl.prevPinch / Math.max(dist, 1))));
+        camCtrl.userZoomed = true;
+      }
+      panTarget((mid.x - camCtrl.prevMid.x) * 0.018, (mid.y - camCtrl.prevMid.y) * 0.018);
+      camCtrl.prevPinch = dist; camCtrl.prevMid = mid;
+      return;
+    }
+    if (camCtrl.isDragging) {
+      const dx = e.clientX - camCtrl.lastX, dy = e.clientY - camCtrl.lastY;
+      camCtrl.lastX = e.clientX; camCtrl.lastY = e.clientY;
+      if (camCtrl.isPanning) panTarget(dx * 0.02, dy * 0.02);
+      else {
+        camCtrl.tTheta -= dx * 0.0075;
+        camCtrl.tPhi = Math.max(0.18, Math.min(Math.PI * 0.48, camCtrl.tPhi - dy * 0.0075));
+      }
+    }
+  });
+
+  function endPointer(e) {
+    camCtrl.pointers.delete(e.pointerId);
+    if (camCtrl.pointers.size < 2) camCtrl.prevPinch = 0;
+    if (camCtrl.pointers.size === 0) { camCtrl.isDragging = false; camCtrl.isPanning = false; }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    fadeHint(); e.preventDefault();
+    camCtrl.tRadius = Math.max(camCtrl.minR, Math.min(camCtrl.maxR, camCtrl.tRadius * (e.deltaY > 0 ? 1.07 : 0.93)));
+    camCtrl.userZoomed = true;
+  }, { passive: false });
+
+  /* =========================================================
+     5. EXACT KINEMATIC GEOMETRY SOLVER FOR ALL 10 GENETIC FOLDS
+     ========================================================= */
+  const IFACE_Y0 = [-2.00, -1.24, -0.52, 0.24, 0.96, 1.62];
+  const STRATA_DEF = [
+    { name: 'Deep Bedrock',    color: 0x475569, color2: 0x334155, topColor: 0x475569 },
+    { name: 'Limestone',       color: 0x9ca3af, color2: 0x858e9b, topColor: 0x9ca3af },
+    { name: 'Shale (Weak)',    color: 0x7d6b5d, color2: 0x69594c, topColor: 0x7d6b5d },
+    { name: 'Siltstone',       color: 0xb8895a, color2: 0xa3764b, topColor: 0xb8895a },
+    { name: 'Upper Sandstone', color: 0xc99b63, color2: 0xb8895a, topColor: 0xd9b382 }
+  ];
+
+  const NU = isCompactViewport() ? 60 : 88;
+  const NZ = isCompactViewport() ? 22 : 30;
+
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function hash2(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); }
+
+  const ifaceX = Array.from({ length: 6 }, () => new Float32Array(NU + 1));
+  const ifaceY = Array.from({ length: 6 }, () => new Float32Array(NU + 1));
+  let currentHalfW = HALF_W;
+
+  function computeGeneticInterfaces() {
+    const prog = 0.05 + 0.95 * easeInOut(state.time);
+    const amp = state.amplitude * prog;
+    const m = state.mech;
+    const g = state.gen;
+
+    // Horizontal shortening (true bed-length shortening for compressional folds; zero shortening for compaction/diapiric!)
+    const isCompressional = (g !== 'supratenuous' && g !== 'diapiric' && g !== 'drag');
+    currentHalfW = isCompressional ? HALF_W * (1 - 0.16 * (amp / 2.55)) : HALF_W;
+
+    for (let i = 0; i <= NU; i++) {
+      const u = -1 + (i / NU) * 2;
+      const x0 = u * currentHalfW;
+
+      for (let k = 0; k <= 5; k++) {
+        const y0 = IFACE_Y0[k];
+        const dMid = y0 - (-0.18);
+        let x = x0, y = y0;
+
+        if (g === 'diapiric') {
+          // 1. DIAPIRIC FOLD: Mobile buoyant core (k=1) rises sharply in center, piercing & thinning overlying beds!
+          const wCore = 1.65;
+          const coreRise = amp * 1.48 * m * Math.exp(-(x0 * x0) / (2 * wCore * wCore));
+          if (k === 0) {
+            y = y0; // flat base of salt source bed
+          } else if (k === 1) {
+            // Top of mobile salt diapir rises highest & narrows slightly into a piercement dome!
+            y = y0 + coreRise * 1.25;
+            x = x0 * (1 - 0.12 * prog * Math.exp(-(x0 * x0) / 4.5));
+          } else {
+            // Overlying beds arch steeply & THIN directly over the rising diapir crest!
+            const decay = 1.0 - (k - 1) * 0.15;
+            y = y0 + coreRise * decay * 0.82;
+          }
+        } else if (g === 'drag') {
+          // 2. DRAG FOLD: Stiff Limestone (k<=1) & Sandstone (k>=4) stay gently inclined; weak Shale (k=2..3) forms asymmetric Z-drag waves!
+          const regTilt = -0.14 * x0 * prog;
+          if (k <= 1) {
+            y = y0 + regTilt;
+          } else if (k >= 4) {
+            y = y0 + regTilt;
+            x = x0 + 0.65 * prog * m; // upper stiff bed shears right (+X)
+          } else {
+            // Asymmetric Z-shaped drag waves inside weak Shale!
+            const phase = x0 * 1.65;
+            const zWave = Math.sin(phase) + 0.38 * Math.sin(2 * phase - 0.6); // skewed Z-asymmetry leaning +X!
+            const env = Math.exp(-(x0 * x0) / 26.0);
+            const shearX = (k === 3 ? 0.45 : 0.20) * prog * m;
+            x = x0 + shearX + 0.24 * prog * m * Math.cos(phase) * env;
+            y = y0 + regTilt + amp * 0.34 * m * zWave * env;
+          }
+        } else if (g === 'flexural') {
+          // 3. FLEXURAL FOLD (Class 1B): Exact concentric normal offset -> constant orthogonal thickness!
+          const kF = Math.PI / (currentHalfW * 1.26);
+          const refY = amp * Math.cos(kF * x0) - amp * 0.15;
+          const dydx = -amp * kF * Math.sin(kF * x0);
+          const invL = 1 / Math.hypot(1, dydx);
+          const nx = -dydx * invL, ny = invL;
+          const off = dMid * (k < 2 ? 0.84 : 1.0);
+          x = x0 + nx * off;
+          y = -0.18 + refY + ny * off;
+        } else if (g === 'flow') {
+          // 4. FLOW FOLD: Ductile viscous rock flows from thinned limbs into thickened, slightly wavy disharmonic hinges!
+          const kF = Math.PI / (currentHalfW * 1.05);
+          const layerAmp = amp * (0.85 + 0.18 * Math.sin(k * 1.1) * m);
+          const shift = 0.28 * Math.sin(k * 1.4) * m * prog;
+          y = y0 + layerAmp * Math.cos(kF * (x0 - shift)) + 0.22 * amp * m * Math.sin(kF * 2.1 * x0 + k) * Math.exp(-(x0 * x0) / 18);
+          x = x0;
+        } else if (g === 'passive') {
+          // 5. PASSIVE FOLD (Class 2 Similar): Strictly identical curves shifted vertically -> constant axial thickness T_alpha = T_0!
+          const kF = Math.PI / (currentHalfW * 1.08);
+          x = x0;
+          y = y0 + amp * 1.12 * Math.cos(kF * x0) - amp * 0.15;
+        } else if (g === 'quasiflex') {
+          // 6. QUASI-FLEXURAL FOLD (Class 1C Hybrid): Blend of 55% Flexural concentric + 45% Passive flattening!
+          const kF = Math.PI / (currentHalfW * 1.18);
+          const refY = amp * Math.cos(kF * x0) - amp * 0.15;
+          const dydx = -amp * kF * Math.sin(kF * x0);
+          const invL = 1 / Math.hypot(1, dydx);
+          const nx = -dydx * invL, ny = invL;
+          const off = dMid * (k < 2 ? 0.86 : 1.0);
+          const x1B = x0 + nx * off, y1B = -0.18 + refY + ny * off;
+          const x2 = x0, y2 = y0 + refY;
+          const b = 0.55;
+          x = x1B * b + x2 * (1 - b);
+          y = y1B * b + y2 * (1 - b);
+        } else if (g === 'rheid') {
+          // 7. RHEID FOLD: Extreme viscous fluid tongue/plume attenuation (tall narrow plumes + stretched thin limbs)!
+          const plume1 = amp * 1.45 * m * Math.exp(-Math.pow((x0 + 2.1) / 1.15, 2));
+          const plume2 = amp * 1.65 * m * Math.exp(-Math.pow((x0 - 1.6) / 1.05, 2));
+          const trough = -amp * 0.72 * m * Math.exp(-Math.pow((x0 + 0.1) / 0.95, 2));
+          // Slight lateral fluid overhang sway
+          x = x0 + 0.35 * prog * m * Math.sin((y0 + 2.0) * 1.1) * Math.exp(-(x0 * x0) / 16);
+          y = y0 + (plume1 + plume2 + trough) * (0.72 + 0.11 * k) - amp * 0.35;
+        } else if (g === 'shear') {
+          // 8. SHEAR / SLIP FOLD (Card-Deck Cleavage Slip): Discrete stepped vertical offsets along closely spaced parallel cleavage planes!
+          const kF = Math.PI / (currentHalfW * 1.12);
+          // Quantize x0 into 16 discrete card-deck microlithons so students literally SEE stepped cleavage slip!
+          const N_CARDS = 16;
+          const xStep = (2 * currentHalfW) / N_CARDS;
+          const xQuant = Math.round(x0 / xStep) * xStep;
+          const smoothY = amp * 1.08 * Math.cos(kF * x0);
+          const steppedY = amp * 1.08 * Math.cos(kF * xQuant);
+          const stepBlend = Math.min(1, 0.78 * m);
+          x = x0;
+          y = y0 + (steppedY * stepBlend + smoothY * (1 - stepBlend)) - amp * 0.15;
+        } else if (g === 'supratenuous') {
+          // 9. SUPRATENUOUS FOLD (Differential Compaction): Rigid Bedrock ridge at bottom; beds THIN over crest & THICKEN in troughs!
+          const ridge = amp * 0.95 * Math.exp(-(x0 * x0) / 6.2);
+          if (k === 0) {
+            y = y0;
+          } else if (k === 1) {
+            // Rigid buried Bedrock ridge top
+            y = y0 + ridge * 1.35;
+          } else {
+            // Overlying beds compact more on thick flanks -> arch amplitude decays upward & crest visibly thins!
+            const compFactor = Math.max(0.18, 1.0 - (k - 1) * 0.21 * m);
+            y = y0 + ridge * compFactor;
+          }
+          x = x0;
+        } else if (g === 'ptygmatic') {
+          // 10. PTYGMATIC FOLD: Ultra-competent central vein (k=2..3) buckles into tight lobate serpentine loops inside weak host!
+          const sPhase = u * Math.PI * 2.5;
+          if (k === 2 || k === 3) {
+            // Constant-thickness competent vein snaking into overhanging lobate ptygmatic loops!
+            const loopX = 0.48 * amp * m * Math.sin(sPhase);
+            const loopY = 0.56 * amp * m * Math.sin(sPhase + Math.PI * 0.35);
+            const thickHalf = 0.23;
+            const dxdU = currentHalfW * 0.90 + 0.48 * amp * m * Math.PI * 2.5 * Math.cos(sPhase);
+            const dydU = 0.56 * amp * m * Math.PI * 2.5 * Math.cos(sPhase + Math.PI * 0.35);
+            const invL = 1 / Math.hypot(dxdU, dydU);
+            const vnx = -dydU * invL, vny = dxdU * invL;
+            const sgnV = k === 3 ? 1 : -1;
+            x = x0 * 0.90 + loopX * 0.45 + vnx * sgnV * thickHalf;
+            y = -0.14 + loopY + vny * sgnV * thickHalf;
+          } else {
+            // Weak ductile host matrix flows smoothly around the buckled vein
+            const hostWave = 0.24 * amp * Math.sin(sPhase + Math.PI * 0.35) * (k === 1 || k === 4 ? 0.65 : 0.22);
+            x = x0;
+            y = y0 + hostWave;
+          }
+        }
+
+        ifaceX[k][i] = x;
+        ifaceY[k][i] = y;
+      }
+    }
+
+    // Strict non-overlapping monotonicity guard across all 6 interfaces
+    for (let i = 0; i <= NU; i++) {
+      for (let k = 1; k <= 5; k++) {
+        if (ifaceY[k][i] < ifaceY[k - 1][i] + 0.12) {
+          ifaceY[k][i] = ifaceY[k - 1][i] + 0.12;
+        }
+      }
+    }
+  }
+
+  /* =========================================================
+     6. SOLID WATERTIGHT 3D VOLUMETRIC STRATA (ALL 6 FACES)
+     ========================================================= */
+  const strataGroup = new THREE.Group();
+  scene.add(strataGroup);
+  const strataMeshes = [];
+
+  function createSolidStratum(def, layerIdx) {
+    const topVerts = (NU + 1) * (NZ + 1);
+    const botVerts = (NU + 1) * (NZ + 1);
+    const frontVerts = (NU + 1) * 2;
+    const backVerts = (NU + 1) * 2;
+    const leftVerts = (NZ + 1) * 2;
+    const rightVerts = (NZ + 1) * 2;
+    const totalVerts = topVerts + botVerts + frontVerts + backVerts + leftVerts + rightVerts;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const colors = new Float32Array(totalVerts * 3);
+    const indices = [];
+
+    const cTop = new THREE.Color(def.topColor);
+    const cSide1 = new THREE.Color(def.color);
+    const cSide2 = new THREE.Color(def.color2);
+    const cTmp = new THREE.Color();
+
+    const offTop = 0;
+    const offBot = offTop + topVerts;
+    const offFront = offBot + botVerts;
+    const offBack = offFront + frontVerts;
+    const offLeft = offBack + backVerts;
+    const offRight = offLeft + leftVerts;
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offTop + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    for (let iz = 0; iz <= NZ; iz++) {
+      for (let iu = 0; iu <= NU; iu++) {
+        const idx = offTop + iz * (NU + 1) + iu;
+        cTmp.copy(cTop).offsetHSL(0, 0, (hash2(iu * 0.7, iz * 0.7) - 0.5) * 0.05);
+        colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+      }
+    }
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const a = offBot + iz * (NU + 1) + iu, b = a + 1;
+        const c = a + (NU + 1), d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    for (let i = 0; i < botVerts; i++) {
+      const idx = offBot + i;
+      cTmp.copy(cSide2).multiplyScalar(0.84);
+      colors[idx * 3] = cTmp.r; colors[idx * 3 + 1] = cTmp.g; colors[idx * 3 + 2] = cTmp.b;
+    }
+
+    function buildWall(offset, segs, flip) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = offset + i * 2, b0 = t0 + 1;
+        const t1 = offset + (i + 1) * 2, b1 = t1 + 1;
+        if (!flip) indices.push(t0, b0, t1, t1, b0, b1);
+        else indices.push(t0, t1, b0, t1, b1, b0);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const tIdx = offset + i * 2, bIdx = tIdx + 1;
+        const band = (hash2(i * 0.5, layerIdx) - 0.5) * 0.05;
+        cTmp.copy(cSide1).offsetHSL(0, 0, band);
+        colors[tIdx * 3] = cTmp.r; colors[tIdx * 3 + 1] = cTmp.g; colors[tIdx * 3 + 2] = cTmp.b;
+        cTmp.copy(cSide2).offsetHSL(0, 0, band - 0.03);
+        colors[bIdx * 3] = cTmp.r; colors[bIdx * 3 + 1] = cTmp.g; colors[bIdx * 3 + 2] = cTmp.b;
+      }
+    }
+    buildWall(offFront, NU, false);
+    buildWall(offBack, NU, true);
+    buildWall(offLeft, NZ, false);
+    buildWall(offRight, NZ, true);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    strataGroup.add(mesh);
+
+    return { def, layerIdx, geo, mat, mesh, offsets: { offTop, offBot, offFront, offBack, offLeft, offRight } };
+  }
+
+  for (let i = 0; i < STRATA_DEF.length; i++) strataMeshes.push(createSolidStratum(STRATA_DEF[i], i));
+
+  function updateStrataGeometry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    // Highlight mobile salt core in Diapiric (s=0) or ultra-competent quartz vein in Ptygmatic (s=2) via subtle emissive tint!
+    for (let s = 0; s < strataMeshes.length; s++) {
+      const st = strataMeshes[s];
+      if (state.gen === 'diapiric' && s === 0) {
+        st.mat.emissive.setHex(0xd97706); st.mat.emissiveIntensity = 0.22;
+      } else if (state.gen === 'ptygmatic' && s === 2) {
+        st.mat.emissive.setHex(0xfde68a); st.mat.emissiveIntensity = 0.26;
+      } else {
+        st.mat.emissive.setHex(0x000000); st.mat.emissiveIntensity = 0.0;
+      }
+
+      const pos = st.geo.attributes.position.array;
+      const expY = (s - 2) * 1.15 * explodeFactor;
+      const { offTop, offBot, offFront, offBack, offLeft, offRight } = st.offsets;
+
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = -halfL + (iz / NZ) * BLOCK_L;
+        for (let iu = 0; iu <= NU; iu++) {
+          const tx = ifaceX[s + 1][iu], ty = ifaceY[s + 1][iu] + expY;
+          const bx = ifaceX[s][iu],     by = ifaceY[s][iu] + expY;
+
+          const iT = (offTop + iz * (NU + 1) + iu) * 3;
+          pos[iT] = tx; pos[iT + 1] = ty; pos[iT + 2] = z;
+
+          const iB = (offBot + iz * (NU + 1) + iu) * 3;
+          pos[iB] = bx; pos[iB + 1] = by; pos[iB + 2] = z;
+
+          if (iz === NZ) {
+            const wT = (offFront + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iz === 0) {
+            const wT = (offBack + iu * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iu === 0) {
+            const wT = (offLeft + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+          if (iu === NU) {
+            const wT = (offRight + iz * 2) * 3, wB = wT + 3;
+            pos[wT] = tx; pos[wT + 1] = ty; pos[wT + 2] = z;
+            pos[wB] = bx; pos[wB + 1] = by; pos[wB + 2] = z;
+          }
+        }
+      }
+      st.geo.attributes.position.needsUpdate = true;
+      st.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================
+     7. STRUCTURAL PLANES (AXIAL / CLEAVAGE SLIP), MODE-AWARE FORCE CHEVRONS & KINEMATIC STREAMLINES
+     ========================================================= */
+  const overlayGroup = new THREE.Group();
+  scene.add(overlayGroup);
+
+  // 7A. Axial Plane + Parallel Cleavage-Slip Planes (for Shear/Slip & Passive Folds!)
+  const planesGroup = new THREE.Group();
+  overlayGroup.add(planesGroup);
+
+  function createPlaneQuad(colorHex, opacity) {
+    const pos = new Float32Array(12);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex([0, 2, 1, 1, 2, 3]);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+      color: colorHex, emissive: colorHex, emissiveIntensity: 0.18,
+      transparent: true, opacity: opacity || 0.15, roughness: 0.18, side: THREE.DoubleSide, depthWrite: false
+    }));
+    planesGroup.add(mesh);
+
+    const bPos = new Float32Array(15);
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const border = new THREE.Line(bGeo, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78 }));
+    planesGroup.add(border);
+    return { mesh, geo, pos, border, bGeo, bPos };
+  }
+
+  function setPlaneQuad(pl, xPos, yTop, yBot, halfL) {
+    const p = pl.pos, b = pl.bPos;
+    p[0] = xPos; p[1] = yTop; p[2] = -halfL;
+    p[3] = xPos; p[4] = yBot; p[5] = -halfL;
+    p[6] = xPos; p[7] = yTop; p[8] =  halfL;
+    p[9] = xPos; p[10] = yBot; p[11] = halfL;
+    pl.geo.attributes.position.needsUpdate = true;
+    pl.geo.computeVertexNormals();
+
+    b[0] = xPos; b[1] = yTop; b[2] = -halfL;
+    b[3] = xPos; b[4] = yTop; b[5] =  halfL;
+    b[6] = xPos; b[7] = yBot; b[8] =  halfL;
+    b[9] = xPos; b[10] = yBot; b[11] = -halfL;
+    b[12] = xPos; b[13] = yTop; b[14] = -halfL;
+    pl.bGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 5 reusable planes: plane[0] = central Axial Plane; planes[1..4] = parallel Cleavage Slip Planes (Shear/Slip & Passive!)
+  const structPlanes = [
+    createPlaneQuad(0x38bdf8, 0.15),
+    createPlaneQuad(0x38bdf8, 0.10),
+    createPlaneQuad(0x38bdf8, 0.10),
+    createPlaneQuad(0x38bdf8, 0.10),
+    createPlaneQuad(0x38bdf8, 0.10)
+  ];
+
+  // 7B. Mode-Aware Force Chevrons (Horizontal Compression, Vertical Buoyancy, Simple Shear Couple, Downward Compaction!)
+  const forceGroup = new THREE.Group();
+  overlayGroup.add(forceGroup);
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.34); chevShape.lineTo(0.42, 0); chevShape.lineTo(0, -0.34);
+  chevShape.lineTo(0.14, -0.34); chevShape.lineTo(0.56, 0); chevShape.lineTo(0.14, 0.34);
+  chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false });
+
+  const forceChevs = [];
+  for (let side = -1; side <= 1; side += 2) {
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(chevGeo, chevMat);
+      m.userData = { side, k };
+      forceGroup.add(m);
+      forceChevs.push(m);
+    }
+  }
+
+  // 7C. Internal Kinematic Flow Streamlines (Adapts to EVERY ONE of the 10 Genetic Fold Mechanisms!)
+  const flowGroup = new THREE.Group();
+  overlayGroup.add(flowGroup);
+
+  const FLOW_COUNT = 150;
+  const flowPos = new Float32Array(FLOW_COUNT * 3);
+  const flowCol = new Float32Array(FLOW_COUNT * 3);
+  const flowMeta = [];
+  for (let i = 0; i < FLOW_COUNT; i++) {
+    flowMeta.push({
+      side: i % 2 === 0 ? -1 : 1,
+      layerK: 1 + (i % 4),
+      phase: hash2(i * 1.3, 5.1),
+      uSeed: hash2(i * 2.7, 9.3),
+      speed: 0.25 + hash2(i * 3.9, 1.7) * 0.15
+    });
+    const c = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0xf0f9ff), hash2(i, 4.1) * 0.48);
+    flowCol[i * 3] = c.r; flowCol[i * 3 + 1] = c.g; flowCol[i * 3 + 2] = c.b;
+  }
+  const flowGeo = new THREE.BufferGeometry();
+  flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
+  flowGeo.setAttribute('color', new THREE.BufferAttribute(flowCol, 3));
+  flowGroup.add(new THREE.Points(flowGeo, new THREE.PointsMaterial({
+    size: 0.22, vertexColors: true, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+
+  /* =========================================================
+     8. OVERLAY SOLVER, LIVE TELEMETRY & 3D LABELS
+     ========================================================= */
+  const labelDefs = [
+    { id: 'main',  text: 'Concentric Flexural Buckle', amber: false },
+    { id: 'force', text: 'Horizontal Compression (σ₁)', amber: true }
+  ];
+  const labelAnchors = {};
+  const labelDoms = {};
+  labelDefs.forEach((d) => {
+    labelAnchors[d.id] = new THREE.Vector3();
+    const el = document.createElement('div');
+    el.className = 'geo-label' + (d.amber ? ' amber' : '');
+    el.innerHTML = '<span class="dot"></span><span class="l-txt">' + d.text + '</span>';
+    labelsLayer.appendChild(el);
+    labelDoms[d.id] = el;
+  });
+
+  function updateOverlaysAndTelemetry(explodeFactor) {
+    const halfL = BLOCK_L * 0.5;
+    const g = state.gen;
+    const info = GENETIC_FOLDS.find((x) => x.id === g);
+
+    overlayGroup.visible = state.viewMode !== 'studio';
+    planesGroup.visible = state.showPlanes;
+    forceGroup.visible = state.showForce;
+    flowGroup.visible = state.showFlow;
+
+    // 1. Structural Planes (Show 5 parallel cleavage-slip planes on Shear/Slip & Passive, 1 Axial Plane on Flexural/Flow/Quasi/Diapiric/Supratenuous)
+    const yTopP = 4.2 + 2.2 * explodeFactor;
+    const yBotP = -3.4 - 2.2 * explodeFactor;
+    const showMultiSlip = (g === 'shear' || g === 'passive');
+    const hideAllPlanes = (g === 'drag' || g === 'ptygmatic');
+
+    structPlanes.forEach((pl, idx) => {
+      if (hideAllPlanes) { pl.mesh.visible = false; pl.border.visible = false; return; }
+      if (idx === 0) {
+        pl.mesh.visible = true; pl.border.visible = true;
+        setPlaneQuad(pl, 0, yTopP, yBotP, halfL);
+      } else {
+        pl.mesh.visible = showMultiSlip; pl.border.visible = showMultiSlip;
+        if (showMultiSlip) {
+          const offsets = [-3.2, -1.6, 1.6, 3.2];
+          setPlaneQuad(pl, offsets[idx - 1], yTopP, yBotP, halfL);
+        }
+      }
+    });
+
+    // 2. Compute Live Telemetry directly from actual 3D cutaway mesh (Siltstone layer k=3..4)!
+    const mid = Math.floor(NU / 2);
+    const iLimb = Math.round(NU * 0.78);
+    const tHinge = Math.max(0.15, ifaceY[4][mid] - ifaceY[3][mid]);
+    const dxL = ifaceX[4][Math.min(NU, iLimb + 2)] - ifaceX[4][Math.max(0, iLimb - 2)];
+    const dyL = ifaceY[4][Math.min(NU, iLimb + 2)] - ifaceY[4][Math.max(0, iLimb - 2)];
+    const cosA = Math.abs(dxL) / Math.max(1e-4, Math.hypot(dxL, dyL));
+    const tLimbVert = Math.max(0.12, ifaceY[4][iLimb] - ifaceY[3][iLimb]);
+    const tLimbOrtho = tLimbVert * cosA;
+    let ratio = +(Math.max(0.28, Math.min(1.65, tLimbOrtho / tHinge))).toFixed(2);
+    if (g === 'flexural') ratio = 1.00;
+
+    // Arc length & strain %
+    let arcLen = 0;
+    for (let i = 1; i <= NU; i++) {
+      arcLen += Math.hypot(ifaceX[4][i] - ifaceX[4][i - 1], ifaceY[4][i] - ifaceY[4][i - 1]);
+    }
+    const spanX = Math.abs(ifaceX[4][NU] - ifaceX[4][0]);
+    const strainPct = g === 'diapiric' || g === 'supratenuous'
+      ? +((Math.abs(ifaceY[1][mid] - ifaceY[1][0]) / 4.2) * 45).toFixed(1)
+      : +Math.max(0, ((arcLen - spanX) / Math.max(arcLen, 0.01)) * 100).toFixed(1);
+
+    const ratioSub = ratio > 1.12 ? 'Thinned Crest!' : (Math.abs(ratio - 1.0) < 0.06 ? 'Constant t' : 'Thinned Limbs');
+    const strainSub = g === 'diapiric' ? 'Core Rise' : (g === 'supratenuous' ? 'Compaction' : 'Shortening');
+
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    set('val-visc', info.visc);     set('sub-visc', info.viscSub);
+    set('val-ratio', ratio.toFixed(2)); set('sub-ratio', ratioSub);
+    set('val-strain', strainPct.toFixed(1) + '%'); set('sub-strain', strainSub);
+
+    set('m-val-visc', info.visc);
+    set('m-val-ratio', ratio.toFixed(2));
+    set('m-val-strain', strainPct.toFixed(1) + '%');
+
+    // 3. Position 3D Labels
+    const topExpY = 2 * 1.15 * explodeFactor;
+    labelAnchors.main.set(0, ifaceY[5][mid] + topExpY + 0.72, halfL * 0.4);
+    if (g === 'diapiric') labelAnchors.force.set(0, -3.5, 0);
+    else if (g === 'supratenuous') labelAnchors.force.set(0, ifaceY[5][mid] + topExpY + 2.3, 0);
+    else if (g === 'drag') labelAnchors.force.set(0, 3.2 + topExpY, 0);
+    else labelAnchors.force.set(currentHalfW + 2.2, -0.4, 0);
+
+    labelDoms.main.querySelector('.l-txt').textContent = info.lblMain;
+    labelDoms.force.querySelector('.l-txt').textContent = info.lblForce;
+    drawKinematicProfile(info);
+  }
+
+  const kinCanvas = document.getElementById('kin-canvas');
+  const kCtx = kinCanvas.getContext('2d');
+  function drawKinematicProfile(info) {
+    const W = kinCanvas.width, H = kinCanvas.height;
+    kCtx.clearRect(0, 0, W, H);
+    kCtx.fillStyle = '#0f172a';
+    kCtx.fillRect(0, 0, W, H);
+
+    const cx0 = W * 0.5, cy0 = H * 0.54, scX = 21.0, scY = 12.0;
+    const cols = ['#475569', '#9ca3af', '#7d6b5d', '#b8895a', '#d9b382', '#38bdf8'];
+    for (let k = 0; k <= 5; k++) {
+      kCtx.beginPath();
+      for (let i = 0; i <= NU; i += 2) {
+        const px = cx0 + ifaceX[k][i] * scX;
+        const py = cy0 - ifaceY[k][i] * scY;
+        if (i === 0) kCtx.moveTo(px, py); else kCtx.lineTo(px, py);
+      }
+      const isHighlight = (state.gen === 'ptygmatic' && (k === 2 || k === 3)) || (state.gen === 'diapiric' && k === 1) || (state.gen === 'drag' && (k === 2 || k === 3));
+      kCtx.strokeStyle = isHighlight ? '#f59e0b' : cols[k];
+      kCtx.lineWidth = isHighlight ? 2.4 : 1.4;
+      kCtx.stroke();
+    }
+    const tag = document.getElementById('kin-tag');
+    if (tag) tag.textContent = info.badge;
+  }
+
+  const rotMat = new THREE.Matrix4();
+  const xPosV = new THREE.Vector3(1, 0, 0);
+  const xNegV = new THREE.Vector3(-1, 0, 0);
+  const yPosV = new THREE.Vector3(0, 1, 0);
+  const yNegV = new THREE.Vector3(0, -1, 0);
+  const zPosV = new THREE.Vector3(0, 0, 1);
+
+  function orientChev(mesh, dirVec) {
+    const xD = dirVec.clone().normalize();
+    const yD = zPosV;
+    const zD = new THREE.Vector3().crossVectors(xD, yD).normalize();
+    rotMat.makeBasis(xD, yD, zD);
+    mesh.quaternion.setFromRotationMatrix(rotMat);
+  }
+
+  function updateAnimatedFlow(elapsedSec, explodeFactor) {
+    if (!overlayGroup.visible) return;
+    const halfL = BLOCK_L * 0.5;
+    const g = state.gen;
+
+    // 1. Mode-Aware Force Chevrons (100% Authentic Mechanics per Genetic Fold!)
+    if (forceGroup.visible) {
+      for (let i = 0; i < forceChevs.length; i++) {
+        const c = forceChevs[i];
+        const { side, k } = c.userData;
+        const prog = (elapsedSec * 0.46 + k / 4) % 1;
+
+        if (g === 'diapiric') {
+          // Vertical Upward Buoyancy rising beneath the diapir core!
+          c.position.set(side * 0.65, -4.6 + prog * 2.5, 0);
+          orientChev(c, yPosV);
+        } else if (g === 'supratenuous') {
+          // Downward Gravitational Overburden / Compaction Settling (stronger over flanks!)
+          c.position.set(side * 3.1, 4.6 - prog * 2.2, 0);
+          orientChev(c, yNegV);
+        } else if (g === 'drag') {
+          // Horizontal Simple Shear Couple (top pushes +X right, bottom resists -X left)
+          const isTop = side > 0;
+          c.position.set(isTop ? (-3.8 + prog * 7.6) : (3.8 - prog * 7.6), isTop ? 2.9 : -3.1, 0);
+          orientChev(c, isTop ? xPosV : xNegV);
+        } else if (g === 'shear') {
+          // Axial-Parallel Differential Cleavage Slip (up in center, down on flanks!)
+          if (side > 0) {
+            c.position.set((k - 1.5) * 1.1, -2.2 + prog * 4.4, halfL + 0.35);
+            orientChev(c, yPosV);
+          } else {
+            c.position.set((k < 2 ? -3.6 : 3.6), 2.2 - prog * 4.4, halfL + 0.35);
+            orientChev(c, yNegV);
+          }
+        } else if (g === 'rheid') {
+          // Upward Viscous Fluid Extrusion + Lateral Squeeze
+          if (k < 2) {
+            c.position.set(side * 1.8, -4.4 + prog * 2.4, 0);
+            orientChev(c, yPosV);
+          } else {
+            c.position.set(side * (currentHalfW + 0.9 + 2.4 * (1 - prog)), -0.5, 0);
+            orientChev(c, side > 0 ? xNegV : xPosV);
+          }
+        } else {
+          // Horizontal Compression (σ₁) for Flexural, Flow, Passive, Quasi-Flexural, Ptygmatic!
+          c.position.set(side * (currentHalfW + 0.9 + 2.5 * (1 - prog)), -0.5 + (k - 1.5) * 0.9, 0);
+          orientChev(c, side > 0 ? xNegV : xPosV);
+        }
+        c.scale.setScalar(0.88 + Math.sin(prog * Math.PI) * 0.24);
+      }
+    }
+
+    // 2. Internal Kinematic Flow Streamlines on Front Cutaway Face
+    if (flowGroup.visible) {
+      for (let i = 0; i < FLOW_COUNT; i++) {
+        const fm = flowMeta[i];
+        const prog = (fm.phase + elapsedSec * fm.speed) % 1;
+        let px = 0, py = 0;
+
+        if (g === 'diapiric') {
+          // Upward buoyant flow inside mobile core & arching crest
+          const xNorm = (fm.uSeed - 0.5) * 0.42;
+          const iu = Math.round((0.5 + xNorm) * NU);
+          px = ifaceX[1][iu] * (0.6 + prog * 0.4);
+          py = ifaceY[0][iu] + prog * (ifaceY[4][iu] - ifaceY[0][iu]);
+        } else if (g === 'drag') {
+          // Concentrated inside weak middle Shale (k=2..3) rolling in +X shear direction!
+          const iu = Math.round((0.08 + prog * 0.84) * NU);
+          const f = (i % 2 === 0) ? 0.25 : 0.75;
+          px = ifaceX[2][iu] + (ifaceX[3][iu] - ifaceX[2][iu]) * f;
+          py = ifaceY[2][iu] + (ifaceY[3][iu] - ifaceY[2][iu]) * f;
+        } else if (g === 'shear' || g === 'passive') {
+          // Strictly vertical axial-parallel displacement / card-deck slip!
+          const iu = Math.max(4, Math.min(NU - 4, Math.round(fm.uSeed * NU)));
+          const isCenter = Math.abs(fm.uSeed - 0.5) < 0.24;
+          const yLow = ifaceY[0][iu], yHigh = ifaceY[5][iu];
+          px = ifaceX[3][iu];
+          py = isCenter ? (yLow + prog * (yHigh - yLow)) : (yHigh - prog * (yHigh - yLow));
+        } else if (g === 'supratenuous') {
+          // Downward gravitational compaction settling (faster & deeper on thick flanks!)
+          const iu = Math.max(4, Math.min(NU - 4, Math.round(fm.uSeed * NU)));
+          px = ifaceX[3][iu];
+          py = ifaceY[5][iu] - prog * (ifaceY[5][iu] - ifaceY[1][iu]);
+        } else if (g === 'ptygmatic') {
+          // Concentrated along the buckled ultra-competent central vein (k=2..3)!
+          const uFrac = fm.side < 0 ? (0.04 + prog * 0.45) : (0.96 - prog * 0.45);
+          const iu = Math.round(uFrac * NU);
+          px = 0.5 * (ifaceX[2][iu] + ifaceX[3][iu]);
+          py = 0.5 * (ifaceY[2][iu] + ifaceY[3][iu]);
+        } else if (g === 'rheid') {
+          // Rheid Fold: rapid UPWARD fluid-like extrusion through BOTH rising viscous plumes (left plume u≈0.28, right plume u≈0.68)!
+          const plumeCenterU = fm.side < 0 ? 0.28 : 0.68;
+          const uSpread = (fm.uSeed - 0.5) * 0.14;
+          const iu = Math.max(2, Math.min(NU - 2, Math.round((plumeCenterU + uSpread) * NU)));
+          const yLow = ifaceY[0][iu], yHigh = ifaceY[5][iu];
+          px = ifaceX[3][iu] + Math.sin(prog * Math.PI) * (fm.uSeed - 0.5) * 0.45;
+          py = yLow + prog * (yHigh - yLow);
+        } else {
+          // Flexural (bedding-parallel slip), Flow, Quasi-Flexural: inward limbs → hinge flow!
+          const uFrac = fm.side < 0 ? (0.04 + prog * 0.45) : (0.96 - prog * 0.45);
+          const iu = Math.round(uFrac * NU);
+          const k = fm.layerK;
+          const expY = (k - 2.5) * 1.15 * explodeFactor;
+          px = ifaceX[k][iu];
+          py = ifaceY[k][iu] + expY;
+        }
+
+        flowPos[i * 3] = px;
+        flowPos[i * 3 + 1] = py;
+        flowPos[i * 3 + 2] = halfL + 0.16;
+      }
+      flowGeo.attributes.position.needsUpdate = true;
+    }
+  }
+
+  const projVec = new THREE.Vector3();
+  function updateLabelsProjection() {
+    const show = state.showLabels && state.viewMode !== 'studio' && !state.uiHidden;
+    labelsLayer.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    labelDefs.forEach((d) => {
+      const dom = labelDoms[d.id];
+      if (d.id === 'force' && !state.showForce) { dom.style.display = 'none'; return; }
+      projVec.copy(labelAnchors[d.id]).project(camera);
+      if (projVec.z > 1) { dom.style.display = 'none'; return; }
+      const x = (projVec.x * 0.5 + 0.5) * w;
+      const y = (-projVec.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { dom.style.display = 'none'; return; }
+      dom.style.display = 'inline-flex';
+      dom.style.left = x.toFixed(1) + 'px';
+      dom.style.top = y.toFixed(1) + 'px';
+    });
+  }
+
+  /* =========================================================
+     9. UI WIRING, 10-CLASS GRID & MOBILE DRAWER
+     ========================================================= */
+  function buildGenGrid(container) {
+    container.innerHTML = '';
+    GENETIC_FOLDS.forEach((f) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gen-btn' + (f.amber ? ' amber' : '') + (state.gen === f.id ? ' active' : '');
+      btn.dataset.gid = f.id;
+      btn.innerHTML = f.short + '<span class="sub">' + f.sub + '</span>';
+      btn.addEventListener('click', () => selectGenetic(f.id));
+      container.appendChild(btn);
+    });
+  }
+  buildGenGrid(document.getElementById('gen-grid-desktop'));
+
+  function selectGenetic(id) {
+    state.gen = id;
+    const info = GENETIC_FOLDS.find((x) => x.id === id);
+    document.querySelectorAll('.gen-btn').forEach((b) => b.classList.toggle('active', b.dataset.gid === id));
+
+    const nameEl = document.getElementById('study-name');
+    nameEl.textContent = info.name;
+    nameEl.className = 'study-name' + (info.amber ? ' amber' : '');
+    const badgeEl = document.getElementById('study-badge');
+    badgeEl.textContent = info.badge;
+    badgeEl.className = 'badge-pill' + (info.amber ? ' amber' : '');
+    document.getElementById('study-desc').textContent = info.desc;
+    document.getElementById('study-facts').innerHTML =
+      '<span><strong>Driving Force:</strong> ' + info.force + '</span>' +
+      '<span><span class="amber-k">Kinematics:</span> ' + info.kinematics + '</span>';
+
+    const cmpBtn = document.getElementById('btn-compare');
+    cmpBtn.textContent = info.compareLabel;
+    cmpBtn.dataset.target = info.compareTo;
+
+    state.dirty = true;
+    if (state.mobileDrawer) renderMobileDrawer();
+  }
+  document.getElementById('btn-compare').addEventListener('click', (e) => {
+    const t = e.currentTarget.dataset.target;
+    if (t) selectGenetic(t);
+  });
+
+  const slAmp = document.getElementById('sl-amp');
+  const slMech = document.getElementById('sl-mech');
+  const slTime = document.getElementById('sl-time');
+
+  function syncSliderReadouts() {
+    document.getElementById('lbl-amp').textContent = state.amplitude.toFixed(2) + ' km';
+    document.getElementById('lbl-mech').textContent = state.mech.toFixed(2) + '×';
+    const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+    document.getElementById('lbl-time').textContent = myr;
+    document.getElementById('m-lbl-time').textContent = myr;
+    slAmp.value = state.amplitude; slMech.value = state.mech; slTime.value = state.time;
+  }
+
+  slAmp.addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slMech.addEventListener('input', (e) => { state.mech = parseFloat(e.target.value); syncSliderReadouts(); state.dirty = true; });
+  slTime.addEventListener('input', (e) => { state.time = parseFloat(e.target.value); state.playing = false; updatePlayButtons(); syncSliderReadouts(); state.dirty = true; });
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    state.dirty = true;
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+  const togForce = document.getElementById('tog-force');
+  const togFlow = document.getElementById('tog-flow');
+  const togPlanes = document.getElementById('tog-planes');
+  togForce.addEventListener('click', () => { state.showForce = !state.showForce; togForce.classList.toggle('active', state.showForce); state.dirty = true; });
+  togFlow.addEventListener('click', () => { state.showFlow = !state.showFlow; togFlow.classList.toggle('active', state.showFlow); state.dirty = true; });
+  togPlanes.addEventListener('click', () => { state.showPlanes = !state.showPlanes; togPlanes.classList.toggle('active', state.showPlanes); state.dirty = true; });
+
+  const btnPlay = document.getElementById('btn-play');
+  const mBtnPlay = document.getElementById('m-btn-play');
+  const btnLoop = document.getElementById('btn-loop');
+  const mBtnLoop = document.getElementById('m-btn-loop');
+  const btnSpeed = document.getElementById('btn-speed');
+  const mBtnSpeed = document.getElementById('m-btn-speed');
+  const btnLabels = document.getElementById('btn-labels');
+  const mBtnLabels = document.getElementById('m-btn-labels');
+  const btnOrbit = document.getElementById('btn-orbit');
+
+  function updatePlayButtons() {
+    btnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    mBtnPlay.textContent = state.playing ? 'Pause' : 'Play';
+    btnPlay.classList.toggle('active', state.playing);
+    mBtnPlay.classList.toggle('active', state.playing);
+  }
+  function togglePlay() {
+    if (!state.playing && state.time >= 0.995) state.time = 0;
+    state.playing = !state.playing;
+    updatePlayButtons();
+  }
+  btnPlay.addEventListener('click', togglePlay);
+  mBtnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    camCtrl.tTheta = 0.28; camCtrl.tPhi = 1.20; camCtrl.tRadius = camCtrl.baseRadius;
+    camCtrl.target.set(0, 0.1, 0); camCtrl.userZoomed = false;
+    state.amplitude = 2.00; state.mech = 1.00; state.time = 0.92;
+    state.showForce = true; state.showFlow = true; state.showPlanes = true;
+    togForce.classList.add('active'); togFlow.classList.add('active'); togPlanes.classList.add('active');
+    setViewMode('lab');
+    selectGenetic('flexural');
+    syncSliderReadouts();
+  });
+
+  function toggleLoop() {
+    state.loop = !state.loop;
+    btnLoop.classList.toggle('active', state.loop);
+    mBtnLoop.classList.toggle('active', state.loop);
+  }
+  btnLoop.addEventListener('click', toggleLoop);
+  mBtnLoop.addEventListener('click', toggleLoop);
+
+  const SPEEDS = [0.5, 1, 2];
+  function cycleSpeed() {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const txt = state.speed + '×';
+    btnSpeed.textContent = txt; mBtnSpeed.textContent = txt;
+  }
+  btnSpeed.addEventListener('click', cycleSpeed);
+  mBtnSpeed.addEventListener('click', cycleSpeed);
+
+  function toggleLabels() {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('active', state.showLabels);
+    mBtnLabels.classList.toggle('active', state.showLabels);
+  }
+  btnLabels.addEventListener('click', toggleLabels);
+  mBtnLabels.addEventListener('click', toggleLabels);
+  btnLabels.classList.toggle('active', state.showLabels);
+  mBtnLabels.classList.toggle('active', state.showLabels);
+
+  btnOrbit.addEventListener('click', () => {
+    state.autoOrbit = !state.autoOrbit;
+    btnOrbit.classList.toggle('active', state.autoOrbit);
+  });
+
+  function setUiHidden(hidden) {
+    state.uiHidden = hidden;
+    appRoot.classList.toggle('ui-hidden', hidden);
+  }
+  document.getElementById('btn-hide-ui').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('m-btn-hide').addEventListener('click', () => setUiHidden(true));
+  document.getElementById('restore-ui-btn').addEventListener('click', () => setUiHidden(false));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'h' || e.key === 'H') { setUiHidden(!state.uiHidden); }
+    else if (e.key === 'Escape' && guideModal.classList.contains('open')) { closeGuide(); }
+  });
+
+  document.querySelectorAll('[data-collapse]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = document.getElementById(btn.dataset.collapse);
+      btn.textContent = panel.classList.toggle('collapsed') ? '+' : '–';
+    });
+  });
+
+  document.querySelectorAll('[data-drag-target]').forEach((header) => {
+    const panel = document.getElementById(header.dataset.dragTarget);
+    let dragging = false, sx = 0, sy = 0, origL = 0, origT = 0;
+    header.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      const rootRect = appRoot.getBoundingClientRect();
+      origL = rect.left - rootRect.left; origT = rect.top - rootRect.top;
+      sx = e.clientX; sy = e.clientY;
+      panel.style.left = origL + 'px'; panel.style.top = origT + 'px'; panel.style.right = 'auto';
+      header.setPointerCapture(e.pointerId);
+    });
+    header.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(8, Math.min(appRoot.clientWidth - panel.offsetWidth - 8, origL + (e.clientX - sx))) + 'px';
+      panel.style.top = Math.max(8, Math.min(appRoot.clientHeight - 48, origT + (e.clientY - sy))) + 'px';
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+  });
+
+  /* =========================================================
+     10. MOBILE BOTTOM SHEET DRAWER
+     ========================================================= */
+  const mobileDrawer = document.getElementById('mobile-drawer');
+  const drawerTitle = document.getElementById('drawer-title');
+  const drawerBody = document.getElementById('drawer-body');
+  const mBtnInfo = document.getElementById('m-btn-info');
+  const mBtnCtrl = document.getElementById('m-btn-ctrl');
+
+  function openMobileDrawer(tab) {
+    if (state.mobileDrawer === tab) { closeMobileDrawer(); return; }
+    state.mobileDrawer = tab;
+    mBtnInfo.classList.toggle('active', tab === 'info');
+    mBtnCtrl.classList.toggle('active', tab === 'controls');
+    mobileDrawer.classList.add('open');
+    renderMobileDrawer();
+  }
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    mBtnInfo.classList.remove('active');
+    mBtnCtrl.classList.remove('active');
+    mobileDrawer.classList.remove('open');
+  }
+  mBtnInfo.addEventListener('click', () => openMobileDrawer('info'));
+  mBtnCtrl.addEventListener('click', () => openMobileDrawer('controls'));
+  document.getElementById('m-btn-close').addEventListener('click', closeMobileDrawer);
+
+  function renderMobileDrawer() {
+    if (!state.mobileDrawer) return;
+    const info = GENETIC_FOLDS.find((x) => x.id === state.gen);
+    if (state.mobileDrawer === 'info') {
+      drawerTitle.textContent = info.name;
+      drawerBody.innerHTML =
+        '<div class="telemetry-grid">' +
+          '<div class="metric-card amber"><span class="metric-label">Viscosity</span><span id="m-val-visc" class="metric-value">' + info.visc + '</span><span class="metric-sub">' + info.viscSub + '</span></div>' +
+          '<div class="metric-card"><span class="metric-label">t_L / t_H</span><span id="m-val-ratio" class="metric-value">' + document.getElementById('val-ratio').textContent + '</span><span class="metric-sub">Ratio</span></div>' +
+          '<div class="metric-card"><span class="metric-label">Strain</span><span id="m-val-strain" class="metric-value">' + document.getElementById('val-strain').textContent + '</span><span class="metric-sub">Deform.</span></div>' +
+        '</div>' +
+        '<div class="study-card"><div class="study-head"><span class="study-name">' + info.name + '</span><span class="badge-pill">' + info.badge + '</span></div><p class="study-desc">' + info.desc + '</p></div>';
+    } else {
+      drawerTitle.textContent = '10 Genetic Fold Mechanisms';
+      drawerBody.innerHTML =
+        '<div class="ctrl-section"><div id="m-gen-grid" class="gen-grid"></div></div>' +
+        '<div class="ctrl-section"><div class="segmented">' +
+          '<button class="seg-btn ' + (state.viewMode === 'lab' ? 'active' : '') + '" data-mm="lab" type="button">Lab</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'exploded' ? 'active' : '') + '" data-mm="exploded" type="button">Exploded</button>' +
+          '<button class="seg-btn ' + (state.viewMode === 'studio' ? 'active' : '') + '" data-mm="studio" type="button">Studio</button>' +
+        '</div></div>' +
+        '<div class="ctrl-section">' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Intensity</span><span id="m-v-a" class="slider-val">' + state.amplitude.toFixed(2) + ' km</span></div><input id="m-sl-a" type="range" min="0.80" max="2.55" step="0.05" value="' + state.amplitude + '"></div>' +
+          '<div class="slider-row"><div class="slider-top"><span class="slider-name">Rheology</span><span id="m-v-m" class="slider-val amber">' + state.mech.toFixed(2) + '×</span></div><input id="m-sl-m" class="amber-sl" type="range" min="0.45" max="1.40" step="0.05" value="' + state.mech + '"></div>' +
+        '</div>';
+
+      buildGenGrid(document.getElementById('m-gen-grid'));
+      drawerBody.querySelectorAll('[data-mm]').forEach((b) => b.addEventListener('click', () => { setViewMode(b.dataset.mm); renderMobileDrawer(); }));
+      document.getElementById('m-sl-a').addEventListener('input', (e) => { state.amplitude = parseFloat(e.target.value); document.getElementById('m-v-a').textContent = state.amplitude.toFixed(2) + ' km'; syncSliderReadouts(); state.dirty = true; });
+      document.getElementById('m-sl-m').addEventListener('input', (e) => { state.mech = parseFloat(e.target.value); document.getElementById('m-v-m').textContent = state.mech.toFixed(2) + '×'; syncSliderReadouts(); state.dirty = true; });
+    }
+  }
+
+  /* =========================================================
+     11. STUDENT GUIDE & SELF-CHECK QUIZ MODAL
+     ========================================================= */
+  const guideModal = document.getElementById('guide-modal');
+  const guideBody = document.getElementById('guide-body');
+  const tabGuide = document.getElementById('tab-guide');
+  const tabQuiz = document.getElementById('tab-quiz');
+
+  function openGuide() { guideModal.classList.add('open'); renderGuideModal(); }
+  function closeGuide() { guideModal.classList.remove('open'); }
+  document.getElementById('btn-guide').addEventListener('click', openGuide);
+  document.getElementById('m-btn-guide').addEventListener('click', openGuide);
+  document.getElementById('btn-close-guide').addEventListener('click', closeGuide);
+  guideModal.addEventListener('click', (e) => { if (e.target === guideModal) closeGuide(); });
+  tabGuide.addEventListener('click', () => { state.quizTab = 'guide'; renderGuideModal(); });
+  tabQuiz.addEventListener('click', () => { state.quizTab = 'quiz'; renderGuideModal(); });
+
+  function renderGuideModal() {
+    tabGuide.classList.toggle('active', state.quizTab === 'guide');
+    tabQuiz.classList.toggle('active', state.quizTab === 'quiz');
+    if (state.quizTab === 'guide') {
+      let rows = '';
+      GENETIC_FOLDS.forEach((f) => {
+        rows += '<tr><td style="color:' + (f.amber ? 'var(--amber)' : 'var(--cyan)') + ';">' + f.name + '</td><td>' + f.force + '</td><td>' + f.kinematics + '</td></tr>';
+      });
+      guideBody.innerHTML =
+        '<p style="margin-top:0;"><strong>Kinematics</strong> is the branch of dynamics relating applied tectonic/gravitational forces to the resulting internal movement of rock strata:</p>' +
+        '<table class="cmp-table"><thead><tr><th>Genetic Fold</th><th>Driving Force / Origin</th><th>Internal Kinematics</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<div class="exp-box"><h4>Key Comparisons to Try</h4><ul>' +
+          '<li><strong>Diapiric vs. Supratenuous:</strong> Both thin over the crest, but <em>Diapiric</em> is pushed UP from below by buoyant mobile salt while <em>Supratenuous</em> settles DOWN around a rigid basement ridge by gravity compaction!</li>' +
+          '<li><strong>Flexural vs. Passive vs. Shear/Slip:</strong> Compare bedding-parallel flexural slip (<em>Flexural</em>), zero-contrast axial flow (<em>Passive</em>), and stepped card-deck cleavage offsets (<em>Shear/Slip</em>).</li>' +
+        '</ul></div>';
+    } else {
+      let score = 0, answered = 0;
+      QUIZ_QUESTIONS.forEach((q, idx) => {
+        if (state.quizAnswers[idx] !== undefined) { answered++; if (state.quizAnswers[idx] === q.ans) score++; }
+      });
+      let html = '<div class="quiz-score-bar"><span><strong>Progress:</strong> ' + answered + ' / ' + QUIZ_QUESTIONS.length + ' &nbsp;•&nbsp; Score: <strong style="color:var(--cyan);">' + score + ' / ' + QUIZ_QUESTIONS.length + '</strong></span><button id="btn-reset-quiz" class="icon-btn" type="button">Reset Quiz</button></div>';
+      QUIZ_QUESTIONS.forEach((q, qi) => {
+        const picked = state.quizAnswers[qi];
+        html += '<div class="quiz-q"><div class="quiz-q-title">' + q.q + '</div><div class="quiz-opts">';
+        q.opts.forEach((opt, oi) => {
+          let cls = 'quiz-opt';
+          if (picked !== undefined) {
+            if (oi === q.ans) cls += ' correct';
+            else if (oi === picked) cls += ' wrong';
+          }
+          html += '<button class="' + cls + '" type="button" data-qi="' + qi + '" data-oi="' + oi + '">' + opt + '</button>';
+        });
+        html += '</div>';
+        if (picked !== undefined) html += '<div class="quiz-feedback">' + (picked === q.ans ? '✓ Correct! ' : '✕ Not quite. ') + q.exp + '</div>';
+        html += '</div>';
+      });
+      guideBody.innerHTML = html;
+      guideBody.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizAnswers[parseInt(btn.dataset.qi, 10)] = parseInt(btn.dataset.oi, 10);
+          renderGuideModal();
+        });
+      });
+      document.getElementById('btn-reset-quiz').addEventListener('click', () => { state.quizAnswers = {}; renderGuideModal(); });
+    }
+  }
+
+  /* =========================================================
+     12. RESIZE OBSERVER & ZERO-LAG ANIMATION LOOP
+     ========================================================= */
+  function handleResize() {
+    const w = appRoot.clientWidth, h = appRoot.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+    applyAspectAutoFit(w, h);
+  }
+  new ResizeObserver(handleResize).observe(appRoot);
+  handleResize();
+
+  let explodeSmooth = 0;
+  let lastTs = performance.now();
+  let elapsedSec = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsedSec += dt;
+
+    if (state.playing) {
+      state.time += dt * 0.085 * state.speed;
+      if (state.time >= 1.0) {
+        if (state.loop) state.time = 0.0;
+        else { state.time = 1.0; state.playing = false; updatePlayButtons(); }
+      }
+      state.dirty = true;
+      slTime.value = state.time;
+      const myr = (state.time * MAX_MYR).toFixed(1) + ' Myr';
+      document.getElementById('lbl-time').textContent = myr;
+      document.getElementById('m-lbl-time').textContent = myr;
+    }
+
+    const targetExp = state.viewMode === 'exploded' ? 1.0 : 0.0;
+    if (Math.abs(targetExp - explodeSmooth) > 0.002) {
+      explodeSmooth += (targetExp - explodeSmooth) * Math.min(1, dt * 7);
+      state.dirty = true;
+    } else if (explodeSmooth !== targetExp) {
+      explodeSmooth = targetExp;
+      state.dirty = true;
+    }
+
+    if (state.dirty) {
+      computeGeneticInterfaces();
+      updateStrataGeometry(explodeSmooth);
+      updateOverlaysAndTelemetry(explodeSmooth);
+      state.dirty = false;
+    }
+
+    updateAnimatedFlow(elapsedSec, explodeSmooth);
+    if (state.autoOrbit && !camCtrl.isDragging) camCtrl.tTheta += dt * 0.28;
+
+    updateCameraTransform(false);
+    renderer.render(scene, camera);
+    updateLabelsProjection();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      lastTs = performance.now();
+      if (rafId === null) rafId = requestAnimationFrame(animate);
+    }
+  });
+
+  selectGenetic('flexural');
+  syncSliderReadouts();
+  computeGeneticInterfaces();
+  updateCameraTransform(true);
+  updateStrataGeometry(0);
+  updateOverlaysAndTelemetry(0);
+  rafId = requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
